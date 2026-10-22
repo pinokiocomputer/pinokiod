@@ -3,6 +3,7 @@ const portfinder = require('portfinder-cp')
 const fs = require('fs')
 const Util = require('./util')
 const ManagedSkills = require('./managed_skills')
+const { pipConfigDisabledPath } = require('./pip_env')
 const TEMP_ENV_KEYS = ["TMP", "TEMP", "TMPDIR", "PIP_TMPDIR"]
 const CACHE_ENV_KEYS = ["UV_CACHE_DIR", "PIP_CACHE_DIR"]
 const CACHE_PREFLIGHT_KEYS = TEMP_ENV_KEYS.concat(CACHE_ENV_KEYS)
@@ -311,7 +312,7 @@ const ENVS = async () => {
     type: ["system"],
     key: "PIP_CONFIG_FILE",
     hidden: true,
-    val: "./pipconfig"
+    val: pipConfigDisabledPath(process.platform)
   }, {
     type: ["system"],
     key: "CONDARC",

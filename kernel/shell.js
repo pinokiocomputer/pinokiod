@@ -15,6 +15,7 @@ const sudo = require("sudo-prompt-programfiles-x86");
 const unparse = require('yargs-unparser-custom-flag');
 const Util = require('./util')
 const Environment = require('./environment')
+const { normalizeLegacyPipConfig, pipConfigDisabledPath } = require('./pip_env')
 const { applyWindowsNodePackageManagerEnv } = require('./windows_node_package_manager_env')
 const ShellParser = require('./shell_parser')
 const AnsiStreamTracker = require('./ansi_stream_tracker')
@@ -223,6 +224,10 @@ class Shell {
       let app_env = await Environment.get(api_path, this.kernel)
       this.env = Object.assign(this.env, app_env)
     }
+    this.env = await normalizeLegacyPipConfig(this.env, {
+      platform: this.platform,
+      homedir: this.kernel.homedir,
+    })
     stripInheritedCondaActivationState(this.env)
     let PATH_KEY = Object.keys(this.env).find((key) => key.toLowerCase() === "path") || "PATH";
     if (!this.env[PATH_KEY]) {
@@ -290,6 +295,14 @@ class Shell {
       }
     }
 
+    // An explicitly selected config supplies its own timeout defaults.
+    if (this.env.PIP_CONFIG_FILE === pipConfigDisabledPath(this.platform)) {
+      const hasPipTimeout = Object.keys(this.env).some(key => {
+        const name = this.platform === 'win32' ? key.toUpperCase() : key
+        return (name === 'PIP_TIMEOUT' || name === 'PIP_DEFAULT_TIMEOUT') && this.env[key] !== undefined
+      })
+      if (!hasPipTimeout) this.env.PIP_TIMEOUT = "1000"
+    }
     setDefaultEnvValue(this.env, "UV_HTTP_TIMEOUT", "60")
     setDefaultEnvValue(this.env, "HF_HUB_DISABLE_UPDATE_CHECK", "1")
     setDefaultEnvValue(this.env, "HF_TOKEN_PATH", this.kernel.envs?.HF_TOKEN_PATH || path.resolve(this.kernel.homedir, "cache", "HF_AUTH", "token"))
