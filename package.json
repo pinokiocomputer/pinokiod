@@ -1,6 +1,6 @@
 {
   "name": "pinokiod",
-  "version": "8.2.14",
+  "version": "8.2.16",
   "description": "",
   "main": "index.js",
   "scripts": {

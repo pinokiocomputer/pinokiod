@@ -54,7 +54,10 @@ class Brew {
     await this.kernel.bin.exec({
       message: "brew install gettext --force-bottle",
       conda: { skip: true },
-      env: this.nonInteractiveEnv()
+      env: {
+        ...this.nonInteractiveEnv(),
+        HOMEBREW_NO_RELOCATE_BUILD_PREFIX: "1"
+      }
     }, (stream) => { ondata(stream) })
 //
     ondata({ raw: `Install finished\r\n` })
