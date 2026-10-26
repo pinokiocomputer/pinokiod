@@ -15,19 +15,19 @@ const {
   isExpectedPythonPinned,
 } = require('./conda-pins')
 
-const MINIFORGE_RELEASE = "26.9.4-0"
+const MINIFORGE_RELEASE = "26.3.2-3"
 const MINIFORGE_BASE_URL = `https://github.com/conda-forge/miniforge/releases/download/${MINIFORGE_RELEASE}`
-// GitHub's published SHA-256 asset digests for Miniforge 26.9.4-0.
+// GitHub's published SHA-256 asset digests for Miniforge 26.3.2-3.
 const MINIFORGE_SHA256 = {
   darwin: {
-    x64: '4bf8d162f90a9ae79fbe1c3b152a9957b6cf4e7385758fa21e0340229d444df1',
-    arm64: '85512f5495465644e09655d84bc1df79d978353abd9ef0d0a8f3df75da44c760',
+    x64: '39273e4c89a0a1af4538010615d44ae8f44e1af41007e02def593d20f316b003',
+    arm64: '59168f1e24d0a4ad9932021170809fca836cd240e183eeeb331d5bcfc0098168',
   },
   linux: {
-    x64: '621428f40496a90702753b09237794518a081d9979d9f845a525de761b6056f7',
-    arm64: 'd265b10be348403a3bb8d475ff989beba48db9baa5fe7ee28eb38213538056bb',
+    x64: '848194851a98903134187fbb4ab50efe87b003e0c0f808f97644b7524a62bf2c',
+    arm64: '2c113a69297e612b01ca0f320c22a3107a11f2ab9b573d79ac868a175945ce29',
   },
-  win32: { x64: '43638698f5ee811debae27b0dc3ab5c0300129bd400a847376c4bd2f6be15ceb' },
+  win32: { x64: '14a8635465b5190537ddad6286746ffebbc55a1ed2a7bb14a506595fe3191e1e' },
 }
 const CONDA_ROOT_DIR = "miniforge"
 const LEGACY_CONDA_ROOT_DIR = "miniconda"

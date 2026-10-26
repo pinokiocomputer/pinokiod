@@ -195,7 +195,7 @@ test('Conda uses Miniforge assets and writes conda-forge-only config', async () 
 
   assert.equal(
     conda.urls.win32.x64,
-    'https://github.com/conda-forge/miniforge/releases/download/26.9.4-0/Miniforge3-Windows-x86_64.exe'
+    'https://github.com/conda-forge/miniforge/releases/download/26.3.2-3/Miniforge3-Windows-x86_64.exe'
   )
 
   await conda.init()
