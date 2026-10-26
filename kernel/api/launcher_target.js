@@ -1,5 +1,7 @@
 const path = require("path")
 
+const isWebUrl = (value) => typeof value === "string" && /^https?:\/\//i.test(value)
+
 const filterSelectors = (preferred) => {
   if (Array.isArray(preferred)) {
     return preferred.filter((value) => typeof value === "string" && value.trim().length > 0)
@@ -108,6 +110,26 @@ const loadMenu = async (api, repoPath) => {
   return Array.isArray(config.menu) ? config.menu : []
 }
 
+// every menu item with an href, nested groups flattened in menu order, with its parsed target
+const menuTargets = async (api, repoPath) => {
+  let out = []
+  let stack = [...(await loadMenu(api, repoPath))]
+  while (stack.length > 0) {
+    let item = stack.shift()
+    if (!item || typeof item !== "object") {
+      continue
+    }
+    if (Array.isArray(item.menu)) {
+      stack.unshift(...item.menu)
+    }
+    let target = menuTarget(item)
+    if (target) {
+      out.push({ item, target })
+    }
+  }
+  return out
+}
+
 module.exports = async (api, repoPath, preferred = []) => {
   repoPath = await api.launcher_path(repoPath)
   let defaultTarget = await api.get_default(repoPath)
@@ -120,24 +142,12 @@ module.exports = async (api, repoPath, preferred = []) => {
   if (selectors.length === 0) {
     return undefined
   }
-  let stack = [...(await loadMenu(api, repoPath))]
-  while (stack.length > 0) {
-    let item = stack.shift()
-    if (!item || typeof item !== "object") {
-      continue
-    }
-    if (Array.isArray(item.menu)) {
-      stack.unshift(...item.menu)
-    }
-    let target = menuTarget(item)
-    if (!target) {
-      continue
-    }
+  for (let { target } of await menuTargets(api, repoPath)) {
     for (let selector of selectors) {
       if (!selectorMatches(selector, target)) {
         continue
       }
-      if (target.uri.startsWith("http")) {
+      if (isWebUrl(target.uri)) {
         return {
           uri: target.href
         }
@@ -149,3 +159,6 @@ module.exports = async (api, repoPath, preferred = []) => {
     }
   }
 }
+
+module.exports.menuTargets = menuTargets
+module.exports.isWebUrl = isWebUrl

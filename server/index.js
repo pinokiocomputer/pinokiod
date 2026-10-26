@@ -34,8 +34,12 @@ const Git = require("../kernel/git")
 const TerminalApi = require('../kernel/api/terminal')
 const PluginSources = require("../kernel/plugin_sources")
 const ManagedSkills = require("../kernel/managed_skills")
-const { rewriteHref: rewriteAnywhereHref } = require("../kernel/anywhere/serve")
+const { rewriteHref: rewriteAnywhereHref, LOOPBACK_HOSTS: ANYWHERE_LOOPBACK_HOSTS } = require("../kernel/anywhere/serve")
+const { menuTargets: launcherMenuTargets, isWebUrl } = require("../kernel/api/launcher_target")
 const { isPathRemovalBlockedError, removePath } = require("../kernel/path_removal")
+
+// a menu href whose query says "show, don't run" on the desktop (file view, editor, raw file, view source)
+const isInterfaceLink = (input) => "fs" in input || "command" in input || "raw" in input || input.mode === "source"
 
 const git = require('isomorphic-git')
 const http = require('isomorphic-git/http/node')
@@ -1028,6 +1032,98 @@ class Server {
     } catch (_) { }
     return null
   }
+  // the installed catalog for the phone dashboard (spec/requirements/pinokio-anywhere-api.md)
+  async composeAnywhereApps() {
+    const entries = await this.kernel.api.listApps()
+    return { apps: entries.map((entry) => ({ id: entry.id, name: entry.title || entry.name || entry.id, icon: entry.icon })) }
+  }
+  // launch and stop are side effects: only pinokio.co and this computer may call them
+  anywhereOriginAllowed(origin) {
+    if (!origin) return true
+    let parsed
+    try { parsed = new URL(origin) } catch (_) { return false }
+    if (parsed.origin === "https://pinokio.co") return true
+    const host = parsed.hostname.toLowerCase()
+    if (host === "localhost" || host === "127.0.0.1" || host === "[::1]") return true
+    const anywhere = this.kernel ? this.kernel.anywhere : null
+    const dnsName = anywhere && typeof anywhere.dnsNameFrom === "function" ? anywhere.dnsNameFrom(anywhere.lastStatus) : null
+    return !!dnsName && parsed.protocol === "https:" && host === dnsName.toLowerCase()
+  }
+  // the app's menu as launch targets: scripts and web addresses, never interface links
+  async anywhereMenu(api, repoPath) {
+    const items = []
+    for (const { item, target } of await launcherMenuTargets(api, repoPath)) {
+      const web = isWebUrl(target.uri)
+      if (!web && !/\.(js|json)$/i.test(target.uri)) continue
+      if (isInterfaceLink(target.input)) continue
+      items.push({
+        text: item.text || "",
+        icon: item.icon || "",
+        href: target.href,
+        default: !!item.default,
+        uri: web ? target.href : path.resolve(repoPath, target.uri),
+        input: !web && Object.keys(target.input).length > 0 ? target.input : undefined,
+      })
+    }
+    return items
+  }
+  // the folder of an installed app, or "" for anything that is not exactly one folder name under api/
+  async anywhereAppDir(id) {
+    const dir = typeof id === "string" ? this.kernel.path("api", id) : ""
+    if (!dir || path.dirname(dir) !== this.kernel.path("api") || path.basename(dir) !== id) return ""
+    return (await this.kernel.api.exists(dir)) ? dir : ""
+  }
+  async composeAnywhereLaunch({ id, href } = {}) {
+    const api = this.kernel.api
+    if (!(await this.anywhereAppDir(id))) {
+      return { status: 400, body: { error: `Unknown app: ${id}` } }
+    }
+    const menu = await this.anywhereMenu(api, await api.launcher_path(id))
+    const target = href ? menu.find((item) => item.href === href) : menu.find((item) => item.default)
+    if (!target) {
+      if (href) return { status: 400, body: { error: `Not in the menu: ${href}` } }
+      return { status: 200, body: { action: "menu", menu: menu.map(({ text, icon, href }) => ({ text, icon, href })) } }
+    }
+    if (isWebUrl(target.uri)) {
+      // a local address becomes its Anywhere address, or null until a Serve route carries it; any other URL passes through
+      let url = target.uri
+      if (ANYWHERE_LOOPBACK_HOSTS.has(new URL(url).hostname)) {
+        const snap = this.kernel.anywhere ? await this.kernel.anywhere.snapshot() : null
+        const rewritten = snap && snap.phase === "ready" ? rewriteAnywhereHref(url, snap.serve || []) : url
+        url = rewritten === url ? null : rewritten
+      }
+      return { status: 200, body: { action: "open", url } }
+    }
+    // the same steps as a desktop launch (server/socket.js), so logs, launch counts and the home screen agree
+    if (api.logSessions && typeof api.logSessions.reserveLaunch === "function") {
+      await api.logSessions.reserveLaunch(target.uri)
+    }
+    if (!this.kernel.status(target.uri)) {
+      this.appPreferences.recordLaunchByPath(target.uri, { source: "ui", timestamp: Date.now() }).catch((err) => {
+        console.warn("[anywhere] launch count not recorded", err && err.message ? err.message : err)
+      })
+      await this.kernel.clearLog(target.uri)
+      api.process({ uri: target.uri, input: target.input }).catch((err) => {
+        console.error("[anywhere] launch failed", err && err.stack ? err.stack : err)
+      })
+    }
+    return { status: 200, body: { action: "started" } }
+  }
+  // stops every run under the app's folder the way the desktop stops one (kernel.api.stop by its running key)
+  async composeAnywhereStop({ id } = {}) {
+    const api = this.kernel.api
+    const dir = await this.anywhereAppDir(id)
+    if (!dir) {
+      return { status: 400, body: { error: `Unknown app: ${id}` } }
+    }
+    for (const [key, value] of Object.entries(api.running || {})) {
+      const rel = path.relative(dir, key.split("?")[0])
+      if (value && rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+        await api.stop({ params: { id: key } })
+      }
+    }
+    return { status: 200, body: { action: "stopped" } }
+  }
   async composeAnywhereStatus({ light } = {}) {
     const anywhere = this.kernel ? this.kernel.anywhere : null
     if (!anywhere) {
@@ -1042,14 +1138,13 @@ class Server {
     if (light) {
       return snap
     }
-    let entries = []
-    try {
-      entries = await this.kernel.api.listApps()
-    } catch (error) {
-      return Object.assign(snap, { phase: "error", error: `Could not list apps: ${error.message}` })
-    }
-    snap.installed = entries.length
     if (snap.phase === "ready") {
+      let entries = []
+      try {
+        entries = await this.kernel.api.listApps()
+      } catch (error) {
+        return Object.assign(snap, { phase: "error", error: `Could not list apps: ${error.message}` })
+      }
       const serveByLocalPort = new Map((snap.serve || []).map((entry) => [entry.local, entry]))
       let running = []
       try {
@@ -1065,7 +1160,8 @@ class Server {
           id: app.id,
           name: app.name,
           icon: app.icon,
-          state: entry ? app.state : (app.state === "ready" ? "publishing" : app.state),
+          // Anywhere's own states: ready once a Serve route carries the app, publishing while it is up locally without one
+          state: entry ? "ready" : (app.ready_url || app.url ? "publishing" : "starting"),
           remote: entry ? rewriteAnywhereHref(app.ready_url || app.url, snap.serve) : null,
           exposed: !!entry,
         })
@@ -14265,17 +14361,30 @@ class Server {
         agent: req.agent,
       })
     }))
-    // the phone-first launcher: running apps with their stable Tailscale addresses
-    this.app.get("/remote", ex(async (req, res) => {
-      res.render("remote", {
-        status: await this.composeAnywhereStatus(),
-        theme: this.theme,
-      })
-    }))
     this.app.get("/anywhere/status", ex(async (req, res) => {
       res.set("Cache-Control", "no-store")
       res.json(await this.composeAnywhereStatus({ light: req.query.light === "1" }))
     }))
+    this.app.get("/anywhere/apps", ex(async (req, res) => {
+      res.set("Cache-Control", "no-store")
+      res.json(await this.composeAnywhereApps())
+    }))
+    // app actions change what runs on this computer: pinokio.co and this computer only
+    const anywhereAppAction = (fn) => ex(async (req, res) => {
+      res.set("Cache-Control", "no-store")
+      if (!this.anywhereOriginAllowed(req.get("Origin"))) {
+        res.status(403).json({ error: "Allowed only from pinokio.co or this computer" })
+        return
+      }
+      try {
+        const { status, body } = await fn(req.body || {})
+        res.status(status).json(body)
+      } catch (error) {
+        res.status(500).json({ error: error && error.message ? error.message : String(error) })
+      }
+    })
+    this.app.post("/anywhere/apps/launch", anywhereAppAction((body) => this.composeAnywhereLaunch(body)))
+    this.app.post("/anywhere/apps/stop", anywhereAppAction((body) => this.composeAnywhereStop(body)))
     const anywhereAction = (label, fn) => ex(async (req, res) => {
       const anywhere = this.kernel.anywhere
       if (!anywhere) {
