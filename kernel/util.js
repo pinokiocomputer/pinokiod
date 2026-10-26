@@ -30,7 +30,8 @@ const {
 const platform = os.platform()
 const WINDOWS_TOAST_APP_ID = process.env.PINOKIO_WINDOWS_APP_ID || 'computer.pinokio'
 const DEFAULT_CHIME_URL_PATH = '/chime.mp3'
-const pushListeners = new Set()
+// Process listeners survive reloads of this module.
+const PUSH_EVENT = 'pinokio:push'
 let cachedMacNotifierPath
 
 function resolveAsarPath(p) {
@@ -67,15 +68,15 @@ function registerPushListener(listener) {
   if (typeof listener !== 'function') {
     throw new TypeError('push listener must be a function')
   }
-  pushListeners.add(listener)
-  return () => pushListeners.delete(listener)
+  if (!process.listeners(PUSH_EVENT).includes(listener)) process.on(PUSH_EVENT, listener)
+  return () => process.removeListener(PUSH_EVENT, listener)
 }
 
 function emitPushEvent(event) {
   if (!event) {
     return
   }
-  pushListeners.forEach((listener) => {
+  process.listeners(PUSH_EVENT).forEach((listener) => {
     try {
       listener(event)
     } catch (err) {
@@ -1247,6 +1248,7 @@ const rewrite_localhost= (kernel, obj, source) => {
 
 module.exports = {
   NestedLayout: require('./nested_layout'),
+  resolveAsarPath,
   parse_env,
   log_path,
   api_path,

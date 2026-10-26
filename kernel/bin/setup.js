@@ -270,6 +270,21 @@ module.exports = {
       ]
     }
   },
+  anywhere: (kernel) => {
+    const requirements = [
+      { name: "conda", },
+      { name: "tailscaled", },
+    ]
+    return {
+      icon: "fa-solid fa-mobile-screen",
+      title: "Pinokio Anywhere",
+      description: "Reach this Pinokio and its apps from your phone or another computer over a private Tailscale network",
+      requirements,
+      conda_requirements: [
+        "tailscaled", "tailscale"
+      ]
+    }
+  },
   connect: (kernel) => {
     let requirements = [
       { name: "conda", },

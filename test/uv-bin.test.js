@@ -16,13 +16,13 @@ function createUV(version) {
   return uv
 }
 
-test('UV bin pins uv to 0.11.23', () => {
-  assert.equal(createUV('0.11.23').cmd(), 'uv=0.11.23')
+test('UV bin pins uv to 0.13.4', () => {
+  assert.equal(createUV('0.13.4').cmd(), 'uv=0.13.4')
 })
 
-test('UV.installed accepts exactly uv 0.11.23', async () => {
-  assert.equal(await createUV('0.11.23').installed(), true)
-  assert.equal(await createUV('0.11.23-h1234567_0').installed(), true)
+test('UV.installed accepts exactly uv 0.13.4', async () => {
+  assert.equal(await createUV('0.13.4').installed(), true)
+  assert.equal(await createUV('0.13.4-h1234567_0').installed(), true)
   assert.equal(await createUV('0.11.22').installed(), false)
   assert.equal(await createUV('0.12.0').installed(), false)
   assert.equal(await createUV(null).installed(), false)

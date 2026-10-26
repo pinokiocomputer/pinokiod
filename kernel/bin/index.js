@@ -21,10 +21,12 @@ const LLVM = require('./llvm')
 const VS = require("./vs")
 const Cuda = require("./cuda")
 const Torch = require("./torch")
-const { buildCondaListFromMeta, managedCondaRuns } = require('./conda-meta')
+const { buildCondaListFromMeta, managedCondaRuns, hasSecureManagedPip, hasSecureManagedPipSeed } = require('./conda-meta')
 const {
   isExpectedCondaPinned,
   isExpectedPythonPinned,
+  hasSecureTlsPackages,
+  PIP_WHEEL,
 } = require('./conda-pins')
 const { glob } = require('glob')
 const fakeUa = require('fake-useragent');
@@ -412,8 +414,10 @@ class Bin {
         }
       }
 
-      if (conda_check.conda && conda_check.mamba && conda_check.python) {
-        this.correct_conda = await managedCondaRuns(this.kernel.bin.path("miniforge"), this.platform)
+      if (conda_check.conda && conda_check.mamba && conda_check.python && hasSecureTlsPackages(conda_versions)) {
+        this.correct_conda = await hasSecureManagedPip(this.kernel.bin.path("miniforge"), this.platform) &&
+          await hasSecureManagedPipSeed(this.kernel.bin.path("miniforge"), this.kernel.bin.path(PIP_WHEEL.filename), this.platform) &&
+          await managedCondaRuns(this.kernel.bin.path("miniforge"), this.platform)
       }
     }
     this.installed.conda = conda

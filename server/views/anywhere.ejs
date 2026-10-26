@@ -1,0 +1,436 @@
+<html>
+<head>
+<title>Pinokio Anywhere</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<% if (locals.anywhere_host) { %>
+<link rel="manifest" href="/anywhere.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pinokio">
+<% } %>
+<link href="/css/fontawesome.min.css" rel="stylesheet">
+<link href="/css/solid.min.css" rel="stylesheet">
+<link href="/css/regular.min.css" rel="stylesheet">
+<link href="/css/brands.min.css" rel="stylesheet">
+<link href="/noty.css" rel="stylesheet"/>
+<link href="/style.css" rel="stylesheet"/>
+<link href="/task-launcher.css" rel="stylesheet"/>
+<link href="/urldropdown.css" rel="stylesheet" />
+<script src="/sweetalert2.js"></script>
+<script src="/commander.js"></script>
+<% if (agent === "electron") { %>
+  <link href="/electron.css" rel="stylesheet"/>
+<% } %>
+<style>
+.anywhere-shell-body { padding-bottom: 40px; }
+.anywhere-state { display: none; }
+.anywhere-state.active { display: block; }
+.anywhere-card {
+  border: 1px solid rgba(0,0,0,0.1);
+  border-radius: 12px;
+  padding: 20px;
+  margin: 16px 0;
+  background: rgba(0,0,100,0.02);
+}
+body.dark .anywhere-card { border-color: rgba(255,255,255,0.1); background: rgba(255,255,255,0.03); }
+.anywhere-card h2 { margin: 0 0 6px; font-size: 16px; }
+.anywhere-card h3 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.anywhere-card p { margin: 6px 0; line-height: 1.5; }
+.anywhere-muted { opacity: 0.7; font-size: 13px; }
+.anywhere-grid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .anywhere-grid { grid-template-columns: 1fr; } }
+.anywhere-qr { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.anywhere-qr img { width: 220px; height: 220px; border-radius: 8px; background: white; padding: 6px; }
+.anywhere-address {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px; word-break: break-all;
+  padding: 8px 12px; border-radius: 8px; background: rgba(0,0,0,0.05);
+}
+body.dark .anywhere-address { background: rgba(255,255,255,0.08); }
+.anywhere-address a { color: inherit; text-decoration: none; }
+.anywhere-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 16px; border-radius: 8px; border: none; cursor: pointer;
+  background: black; color: white; font-weight: bold; font-size: 14px; text-decoration: none;
+}
+.anywhere-btn.secondary { background: rgba(0,0,0,0.08); color: inherit; font-weight: normal; }
+body.dark .anywhere-btn { background: white; color: black; }
+body.dark .anywhere-btn.secondary { background: rgba(255,255,255,0.1); color: inherit; }
+.anywhere-btn[disabled] { opacity: 0.5; cursor: default; }
+.anywhere-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(0,0,0,0.06); }
+body.dark .anywhere-row { border-top-color: rgba(255,255,255,0.06); }
+.anywhere-row:first-child { border-top: none; }
+.anywhere-row img { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; }
+.anywhere-row .grow { flex-grow: 1; min-width: 0; }
+.anywhere-row .title { font-weight: bold; }
+.anywhere-row .sub { font-size: 12px; opacity: 0.7; word-break: break-all; }
+.anywhere-row a.remote { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: royalblue; text-decoration: none; word-break: break-all; }
+.anywhere-dot { width: 9px; height: 9px; border-radius: 50%; background: silver; flex-shrink: 0; }
+.anywhere-dot.online { background: yellowgreen; }
+.anywhere-steps { padding-left: 20px; margin: 8px 0; }
+.anywhere-steps li { margin: 6px 0; line-height: 1.5; }
+.anywhere-waiting { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: rgba(255,200,0,0.15); font-size: 13px; }
+.anywhere-waiting.joined { background: rgba(154,205,50,0.2); }
+.anywhere-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 12px; border-radius: 8px; background: rgba(0,0,0,0.05); }
+body.dark .anywhere-switch { background: rgba(255,255,255,0.08); }
+.anywhere-switch[data-on=true] { color: yellowgreen; }
+.anywhere-error { white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 10px; border-radius: 8px; background: rgba(255,0,0,0.08); }
+.anywhere-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: rgba(0,0,100,0.1); }
+body.dark .anywhere-badge { background: rgba(255,255,255,0.12); }
+.anywhere-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; }
+.anywhere-kv dt { opacity: 0.7; }
+.anywhere-kv dd { margin: 0; word-break: break-all; }
+</style>
+<script src="/urldropdown.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  if (typeof initUrlDropdown === 'function') {
+    initUrlDropdown({ clearBehavior: 'empty' });
+  }
+});
+</script>
+</head>
+<body class='<%=theme%> main-sidebar-page task-launcher-page task-page anywhere-page' data-agent="<%=agent%>">
+<header class='navheader grabbable'>
+<h1>
+<a class='home' href="/home"><img class='icon' src="/pinokio-black.png"></a>
+<button class='btn2' id='minimize-header' data-tippy-content="fullscreen" title='fullscreen'>
+  <div><i class="fa-solid fa-expand"></i></div>
+</button>
+<a class='btn2 pinokio-explore-nav-button' href="/home?mode=explore" data-pinokio-explore-nav="true" data-tippy-content="Explore" title="Explore" aria-label="Explore">
+  <div><i class="fa-solid fa-globe" aria-hidden="true"></i></div>
+</a>
+<button class='btn2' id='back' data-tippy-content="back"><div><i class="fa-solid fa-chevron-left"></i></div></button>
+<button class='btn2' id='forward' data-tippy-content="forward"><div><i class="fa-solid fa-chevron-right"></i></div></button>
+<button class='btn2' id='refresh-page' data-tippy-content="refresh"><div><i class="fa-solid fa-rotate-right"></i></div></button>
+<div class='mobile-flexible'></div>
+<form class='urlbar'>
+  <div class='url-input-container'>
+    <input type='url' placeholder='enter any local url to open in pinokio'>
+    <div class='url-dropdown' id='url-dropdown'></div>
+  </div>
+</form>
+<%- include('partials/home_server_popover') %>
+<a class='btn2' href="/columns" data-tippy-content="split into 2 columns">
+  <div><i class="fa-solid fa-table-columns"></i></div>
+</a>
+<a class='btn2' href="/rows" data-tippy-content="split into 2 rows">
+  <div><i class="fa-solid fa-table-columns fa-rotate-270"></i></div>
+</a>
+<button class='btn2' id='new-window' data-tippy-content="open a new window" title='open a new window' data-agent="<%=agent%>">
+  <div><i class="fa-solid fa-plus"></i></div>
+</button>
+<button class='btn2 hidden' id='close-window' data-tippy-content='close this section'>
+  <div><i class="fa-solid fa-xmark"></i></div>
+</button>
+</h1>
+</header>
+<%- include('partials/home_server_popover_assets') %>
+<main>
+  <div class='task-container'>
+  <section class='task-shell anywhere-shell'>
+    <header class='task-shell-header'>
+      <div class='task-shell-header-main'>
+        <h1 class='task-title'>Pinokio Anywhere</h1>
+        <p class='task-description'>Open this Pinokio and its running apps from your phone or another computer, anywhere, over a private encrypted network.</p>
+      </div>
+      <div class='task-header-actions'>
+        <div class='anywhere-switch' id='anywhere-switch' data-on='false'>
+          <i class="fa-solid fa-power-off"></i> <span id='anywhere-switch-label'>Off</span>
+        </div>
+      </div>
+    </header>
+    <div class='task-shell-body anywhere-shell-body'>
+      <div class='container' id='anywhere-root' data-phase='<%= status && status.phase ? status.phase : "starting" %>'>
+
+        <div class='anywhere-state' data-state='off'>
+          <div class='anywhere-card'>
+            <h2>Pinokio Anywhere is off</h2>
+            <p>Turn it on to reach this computer from your phone. Nothing is exposed to the public internet: only devices signed in to your own Tailscale account can connect.</p>
+            <p><button class='anywhere-btn' data-action='start'><i class="fa-solid fa-power-off"></i> Turn on</button></p>
+          </div>
+        </div>
+
+        <div class='anywhere-state' data-state='starting'>
+          <div class='anywhere-card'>
+            <h2><i class="fa-solid fa-circle-notch fa-spin"></i> Starting the secure network…</h2>
+            <p class='anywhere-muted'>Launching the bundled Tailscale daemon. This usually takes a few seconds.</p>
+          </div>
+        </div>
+
+        <div class='anywhere-state' data-state='login'>
+          <div class='anywhere-card'>
+            <h2>Sign in in your browser</h2>
+            <p>Pinokio Anywhere uses <b>Tailscale</b>, a free private network. Sign in with a <b>personal</b> Google, Apple, GitHub or Microsoft account. You will use the same account on your phone.</p>
+            <p><a class='anywhere-btn' id='anywhere-login-link' href='#' target='_blank' rel='noopener'><i class="fa-solid fa-arrow-up-right-from-square"></i> Sign in with Tailscale</a></p>
+            <p class='anywhere-muted'>Waiting for you to finish signing in… <span id='anywhere-login-url' class='anywhere-muted'></span></p>
+          </div>
+        </div>
+
+        <div class='anywhere-state' data-state='machine_auth'>
+          <div class='anywhere-card'>
+            <h2>Approve this device</h2>
+            <p>Your Tailscale network requires new devices to be approved. Open the admin console and approve <b>pinokio</b>.</p>
+            <p><a class='anywhere-btn' href='https://login.tailscale.com/admin/machines' target='_blank' rel='noopener'>Open Tailscale admin console</a></p>
+          </div>
+        </div>
+
+        <div class='anywhere-state' data-state='https'>
+          <div class='anywhere-card'>
+            <h2>One more click: enable HTTPS</h2>
+            <p id='anywhere-approval-text'>Tailscale needs your permission once to issue HTTPS certificates for your network. Apps need HTTPS for things like camera and microphone access on your phone.</p>
+            <p><a class='anywhere-btn' id='anywhere-approval-link' href='#' target='_blank' rel='noopener'><i class="fa-solid fa-lock"></i> Enable HTTPS</a>
+               <a class='anywhere-btn secondary' href='https://login.tailscale.com/admin/dns' target='_blank' rel='noopener'>Open DNS settings</a></p>
+            <p class='anywhere-muted'>Waiting for HTTPS to be enabled… (in the admin console: DNS → HTTPS Certificates → Enable)</p>
+          </div>
+        </div>
+
+        <div class='anywhere-state' data-state='error'>
+          <div class='anywhere-card'>
+            <h2>Something went wrong</h2>
+            <div class='anywhere-error' id='anywhere-error'></div>
+            <p><button class='anywhere-btn' id='anywhere-retry' data-action='start'><i class="fa-solid fa-rotate-right"></i> Try again</button></p>
+          </div>
+        </div>
+
+        <div class='anywhere-state' data-state='ready'>
+          <div class='anywhere-grid'>
+            <div class='anywhere-card'>
+              <h2>Connect your phone</h2>
+              <div class='anywhere-qr'>
+                <img id='anywhere-qr' alt='QR code to connect' src=''>
+                <div class='anywhere-address'><a id='anywhere-address' href='#' target='_blank' rel='noopener'></a></div>
+                <div class='anywhere-muted'>signed in as <b id='anywhere-account'></b></div>
+                <div class='anywhere-waiting' id='anywhere-waiting'><i class="fa-solid fa-circle-notch fa-spin"></i> waiting for a phone to join…</div>
+              </div>
+              <h3>Steps</h3>
+              <ol class='anywhere-steps'>
+                <li>Install the <b>Tailscale</b> app on your phone (App Store / Play Store).</li>
+                <li>Sign in with <b class='anywhere-account-inline'></b> and turn the connection on.</li>
+                <li>Scan the QR code, or open the address above in your phone's browser. Use <i>Add to Home Screen</i> for an app-like icon.</li>
+              </ol>
+            </div>
+            <div>
+              <div class='anywhere-card'>
+                <h2>Running apps</h2>
+                <p class='anywhere-muted'>Every app Pinokio launches gets its own address automatically. Entries disappear when an app stops.</p>
+                <div id='anywhere-apps'></div>
+                <h3>Published addresses</h3>
+                <div id='anywhere-ports' class='anywhere-muted'></div>
+              </div>
+              <div class='anywhere-card'>
+                <h2>Devices on your network</h2>
+                <div id='anywhere-peers'></div>
+              </div>
+              <div class='anywhere-card'>
+                <h2>Details</h2>
+                <dl class='anywhere-kv'>
+                  <dt>Node</dt><dd id='anywhere-dnsname'></dd>
+                  <dt>Tailscale IPs</dt><dd id='anywhere-ips'></dd>
+                  <dt>Key expires</dt><dd id='anywhere-expiry'></dd>
+                  <dt>Daemon</dt><dd id='anywhere-version'></dd>
+                </dl>
+                <p style='margin-top:14px'>
+                  <button class='anywhere-btn secondary' data-action='logout'><i class="fa-solid fa-right-from-bracket"></i> Sign out / switch account</button>
+                  <button class='anywhere-btn secondary' data-action='stop'><i class="fa-solid fa-power-off"></i> Turn off</button>
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+  </div>
+  <%- include('partials/main_sidebar', { selected: 'anywhere' }) %>
+</main>
+<script>
+(() => {
+  const root = document.getElementById('anywhere-root')
+  const states = Array.from(root.querySelectorAll('.anywhere-state'))
+  const switchEl = document.getElementById('anywhere-switch')
+  const switchLabel = document.getElementById('anywhere-switch-label')
+  const agent = document.body.getAttribute('data-agent')
+  let current = <%- JSON.stringify(status || {}).replace(/</g, '\\u003c') %>
+  let busy = false
+
+  const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  const openExternal = (href) => {
+    if (!href) return
+    if (agent === 'electron') {
+      window.open(href, '_blank', 'browser')
+    } else {
+      window.open(href, '_blank')
+    }
+  }
+  const formatDate = (value) => {
+    if (!value) return '—'
+    try {
+      const d = new Date(value)
+      const days = Math.round((d.getTime() - Date.now()) / 86400000)
+      return d.toLocaleDateString() + (days >= 0 ? ` (in ${days} day${days === 1 ? '' : 's'})` : ' (expired)')
+    } catch (e) { return String(value) }
+  }
+  const osIcon = (os) => {
+    const o = String(os || '').toLowerCase()
+    if (o === 'ios' || o === 'ipados') return 'fa-brands fa-apple'
+    if (o === 'android') return 'fa-brands fa-android'
+    if (o === 'macos') return 'fa-solid fa-laptop'
+    if (o === 'windows') return 'fa-brands fa-windows'
+    if (o === 'linux') return 'fa-brands fa-linux'
+    return 'fa-solid fa-desktop'
+  }
+
+  const show = (phase) => {
+    root.dataset.phase = phase
+    for (const el of states) {
+      el.classList.toggle('active', el.dataset.state === phase)
+    }
+  }
+
+  const render = (status) => {
+    current = status || {}
+    const phase = current.phase && current.phase !== 'setup' ? current.phase : 'starting'
+    const on = !!current.enabled && phase !== 'off' && phase !== 'setup'
+    switchEl.dataset.on = on ? 'true' : 'false'
+    switchLabel.textContent = on ? 'On' : 'Off'
+    show(phase)
+    document.dispatchEvent(new CustomEvent('pinokio:anywhere-status', { detail: { payload: current } }))
+
+    if (phase === 'login') {
+      const link = document.getElementById('anywhere-login-link')
+      link.href = current.loginUrl || '#'
+      document.getElementById('anywhere-login-url').textContent = current.loginUrl || ''
+    }
+    if (phase === 'https') {
+      const link = document.getElementById('anywhere-approval-link')
+      const url = current.approval && current.approval.url
+      link.href = url || 'https://login.tailscale.com/admin/dns'
+      if (current.approval && current.approval.text) {
+        document.getElementById('anywhere-approval-text').textContent = current.approval.text
+      }
+    }
+    if (phase === 'error') {
+      document.getElementById('anywhere-error').textContent = current.error || current.serveError || 'unknown error'
+      document.getElementById('anywhere-retry').dataset.action = current.enabled === false ? 'stop' : 'start'
+    }
+    if (phase === 'ready') {
+      const qr = document.getElementById('anywhere-qr')
+      if (current.qr && qr.getAttribute('src') !== current.qr) qr.src = current.qr
+      const address = document.getElementById('anywhere-address')
+      address.textContent = (current.address || '').replace(/^https?:\/\//, '')
+      address.href = current.address || '#'
+      const email = current.account && current.account.email ? current.account.email : ''
+      document.getElementById('anywhere-account').textContent = email
+      for (const el of document.querySelectorAll('.anywhere-account-inline')) el.textContent = email
+      const waiting = document.getElementById('anywhere-waiting')
+      if (current.mobilePeerPresent) {
+        waiting.classList.add('joined')
+        waiting.innerHTML = `<i class="fa-solid fa-check"></i> phone ${current.mobilePeerOnline ? 'connected' : 'joined (currently offline)'}`
+      } else {
+        waiting.classList.remove('joined')
+        waiting.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> waiting for a phone to join…`
+      }
+      const apps = Array.isArray(current.apps) ? current.apps : []
+      document.getElementById('anywhere-apps').innerHTML = apps.length === 0
+        ? `<p class='anywhere-muted'>No app is running right now. Launch one and it will show up here.</p>`
+        : apps.map((app) => `
+          <div class='anywhere-row'>
+            <img src='${esc(app.icon || '/pinokio-black.png')}' alt=''>
+            <div class='grow'>
+              <div class='title'>${esc(app.name)} ${app.exposed ? '' : `<span class='anywhere-badge'>${esc(app.state || 'starting')}</span>`}</div>
+              ${app.remote ? `<a class='remote' href='${esc(app.remote)}' target='_blank' rel='noopener'>${esc(app.remote)}</a>` : `<div class='sub'>no web UI port yet</div>`}
+            </div>
+          </div>`).join('')
+      const serve = Array.isArray(current.serve) ? current.serve : []
+      document.getElementById('anywhere-ports').innerHTML = serve.length === 0 ? '—' : serve.map((entry) => `${esc(entry.name || (entry.port === 443 ? 'Pinokio' : ''))} <a class='remote' href='${esc(entry.url)}' target='_blank' rel='noopener'>${esc(entry.url)}</a> → ${esc(entry.target)}`).join('<br>')
+      const peers = Array.isArray(current.peers) ? current.peers : []
+      document.getElementById('anywhere-peers').innerHTML = peers.length === 0
+        ? `<p class='anywhere-muted'>No other devices yet. Sign in to Tailscale on your phone with the same account.</p>`
+        : peers.map((peer) => `
+          <div class='anywhere-row'>
+            <span class='anywhere-dot ${peer.online ? 'online' : ''}'></span>
+            <i class='${osIcon(peer.os)}'></i>
+            <div class='grow'>
+              <div class='title'>${esc(peer.name)} <span class='anywhere-badge'>${esc(peer.os || 'unknown')}</span></div>
+              <div class='sub'>${peer.online ? 'online' : (peer.lastSeen ? 'last seen ' + esc(new Date(peer.lastSeen).toLocaleString()) : 'offline')}${peer.ips && peer.ips.length ? ' · ' + esc(peer.ips[0]) : ''}</div>
+            </div>
+          </div>`).join('')
+      document.getElementById('anywhere-dnsname').textContent = current.dnsName || '—'
+      document.getElementById('anywhere-ips').textContent = (current.ips || []).join(', ') || '—'
+      document.getElementById('anywhere-expiry').textContent = current.keyExpired ? 'expired — sign in again' : formatDate(current.keyExpiry)
+      document.getElementById('anywhere-version').textContent = current.version ? `tailscaled ${current.version}` : '—'
+    }
+  }
+
+  const poll = async () => {
+    try {
+      const response = await fetch('/anywhere/status', { cache: 'no-store' })
+      if (!response.ok) throw new Error(`Could not refresh Anywhere status (${response.status})`)
+      render(await response.json())
+    } catch (e) {
+      render(Object.assign({}, current, { phase: 'error', error: e.message }))
+    }
+    const phase = current.phase || ''
+    const delay = (phase === 'ready' || phase === 'off') ? 5000 : 2000
+    setTimeout(poll, delay)
+  }
+
+  const act = async (action) => {
+    if (busy) return
+    busy = true
+    const enabled = action === 'stop' ? false : action === 'start' ? true : current.enabled
+    try {
+      const response = await fetch(`/anywhere/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const data = await response.json()
+      if (data && data.status) {
+        render(data.status)
+      } else if (data && data.error) {
+        render(Object.assign({}, current, { phase: 'error', error: data.error, enabled }))
+      }
+    } catch (e) {
+      render(Object.assign({}, current, { phase: 'error', error: e.message, enabled }))
+    } finally {
+      busy = false
+    }
+  }
+
+  root.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-action]')
+    if (button) {
+      event.preventDefault()
+      const action = button.dataset.action
+      if (action === 'logout') {
+        Swal.fire({
+          title: 'Sign out of Tailscale?',
+          text: 'Your phone will no longer be able to reach this Pinokio until you sign in again.',
+          showCancelButton: true,
+          confirmButtonText: 'Sign out'
+        }).then((result) => { if (result.isConfirmed) act('logout') })
+        return
+      }
+      act(action)
+      return
+    }
+    const link = event.target.closest('a[target=_blank]')
+    if (link && agent === 'electron') {
+      event.preventDefault()
+      openExternal(link.href)
+    }
+  })
+  switchEl.addEventListener('click', () => {
+    if (switchEl.dataset.on === 'true') {
+      act('stop')
+    } else {
+      act('start')
+    }
+  })
+
+  render(current)
+  setTimeout(poll, 1500)
+})()
+</script>
+</body>
+</html>

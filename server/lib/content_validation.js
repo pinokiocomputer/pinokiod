@@ -1,6 +1,6 @@
 const fs = require("fs")
 const path = require("path")
-const clearModule = require("clear-module")
+const clearModule = require("../../kernel/clear_module")
 const PluginSources = require("../../kernel/plugin_sources")
 
 const {

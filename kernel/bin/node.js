@@ -2,7 +2,7 @@ const fs = require('fs')
 const fetch = require('cross-fetch')
 const { rimraf } = require('rimraf')
 const decompress = require('decompress');
-const NODE_VERSION = "24.18.0"
+const NODE_VERSION = "24.22.1"
 const PNPM_VERSION = "11.9.0"
 
 const normalizeVersion = (version) => {

@@ -1,4 +1,4 @@
-const UV_VERSION = "0.11.23"
+const UV_VERSION = "0.13.4"
 
 const normalizeVersion = (version) => {
   const match = String(version || "").match(/^\d+\.\d+\.\d+/)

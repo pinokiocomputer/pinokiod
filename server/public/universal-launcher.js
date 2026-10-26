@@ -4429,6 +4429,11 @@
       ui.intentWrap.setAttribute('aria-hidden', hasPresetIntent ? 'true' : 'false');
     }
     ui.setIntent(type);
+    // setIntent saved the cleared textarea over the draft when the intent was
+    // already selected (the default), dropping a prompt passed in defaults.
+    // Restore it as if typed, so the draft, folder name and height follow.
+    ui.promptTextarea.value = buildInitialPrompt(type, prompt);
+    ui.promptTextarea.dispatchEvent(new Event('input'));
     ui.setMode(mode);
     if (name) {
       ui.nameInput.value = name;

@@ -2,7 +2,7 @@ const fs = require("fs")
 const { parse } = require("csv-parse")
 const YAML = require("yaml")
 const path = require("path")
-const clearModule = require('clear-module');
+const clearModule = require('./clear_module');
 
 class Loader {
   async load(_path) {

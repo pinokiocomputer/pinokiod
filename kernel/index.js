@@ -35,6 +35,7 @@ const Plugin = require('./plugin')
 const Router = require("./router")
 const PinokioDomainRouter = require("./router/pinokio_domain_router")
 const Procs = require('./procs')
+const Anywhere = require('./anywhere')
 const Peer = require('./peer')
 const Git = require('./git')
 const Vault = require('./vault')
@@ -711,6 +712,13 @@ class Kernel {
 
       }
     }
+    // 8b. Pinokio Anywhere: refresh the tailscale serve config from the apps'
+    // published URLs. No-op unless Anywhere is on and its daemon is running.
+    if (this.anywhere && !this.anywhere.syncing) {
+      this.anywhere.sync().catch((err) => {
+        console.warn('[anywhere] sync failed:', err && err.message ? err.message : err)
+      })
+    }
     // 6. tell peers to refresh
     let changed
     let new_config = JSON.stringify(await this.peer.current_host())
@@ -1085,6 +1093,14 @@ class Kernel {
 ///    })
 ///  }
   async init(options) {
+    if (this.anywhere && this.homedir) {
+      // Stop against the old home before changing paths or startup readiness.
+      try { await this.anywhere.stop() }
+      catch (error) {
+        if (error.code !== 'ERR_ANYWHERE_UNOWNED') throw error
+        console.warn('[anywhere]', error.message)
+      }
+    }
     // Re-arm startup readiness on every init cycle so restart waits for the
     // newly rebuilt template/sysinfo state instead of a stale resolved promise.
     this.sysReady = new Promise((resolve) => {
@@ -1109,6 +1125,7 @@ class Kernel {
     this.proto = new Proto(this)
     this.plugin = new Plugin(this)
     this.processes = new Procs(this)
+    this.anywhere = new Anywhere(this)
     this.kv = new KV(this)
     this.cloudflare = new Cloudflare()
     this.peer = new Peer(this)

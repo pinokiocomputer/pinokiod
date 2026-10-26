@@ -1,7 +1,7 @@
 const semver = require("semver")
 const Util = require("../util")
 
-const BUN_VERSION = "1.3.11"
+const BUN_VERSION = "1.4.4"
 
 class Bun {
   description = "Installs Bun, a fast JavaScript runtime and package manager."

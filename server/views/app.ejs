@@ -12963,7 +12963,9 @@ const rerenderMenuSection = (container, html) => {
     let origin = event.origin
     if (origin) {
       let port = new URL(origin).port || 80
-      if (String(port) === String(location.port) || /https:\/\/.*pinokio\..*(localhost|co)/.test(origin)) {
+      // a frame on the page's own origin is always Pinokio's (e.g. over Pinokio Anywhere, where
+      // the https default port makes the port comparison below fail)
+      if (origin === location.origin || String(port) === String(location.port) || /https:\/\/.*pinokio\..*(localhost|co)/.test(origin)) {
       //if (String(port) === "<%=port%>" || /https:\/\/pinokio\..*localhost/.test(origin)) {
       //if (String(port) === "<%=port%>") {
 	        if (event.data) {

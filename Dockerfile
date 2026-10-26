@@ -1,5 +1,5 @@
 # Production image for pinokiod with required system tooling
-FROM node:20 AS build
+FROM node:24.22.1 AS build
 WORKDIR /app
 
 RUN apt-get update \
@@ -9,12 +9,13 @@ RUN apt-get update \
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-FROM node:20 AS runtime
+FROM node:24.22.1 AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        ca-certificates \
         bluez \
         curl \
         git \

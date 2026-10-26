@@ -21,7 +21,7 @@ const ShellParser = require('./shell_parser')
 const AnsiStreamTracker = require('./ansi_stream_tracker')
 const ShellStateSync = require('./shell_state_sync')
 const ShellRunTemplate = require('./api/shell_run_template')
-const { PYTHON_INSTALL_SPEC } = require('./bin/conda-pins')
+const { PYTHON_INSTALL_SPEC, PIP_WHEEL, PIP_SEED_SCRIPT } = require('./bin/conda-pins')
 const CondaRuntimeGuard = require('./shell_conda_runtime_guard')
 const home = os.homedir()
 const WINDOWS_CMD_CONDA_COMMAND_PATTERN = /(?:^|[&|()]\s*)@?\s*(?:call\s+)?(?:"[^"]*[\\/]conda(?:\.bat|\.exe)?"|(?:[a-z]:)?[^&|()\s"]*[\\/]conda(?:\.bat|\.exe)?|conda(?:\.bat|\.exe)?)\s+/i
@@ -627,23 +627,25 @@ class Shell {
         // Modify process.env (and need to immediately revert it back to original process.env so as to not affect other logic)
         let old_env = process.env
         process.env = this.env
-        sudo.exec(params.message, options, (err, stdout, stderr) => {
-          if (err) {
-            console.log("SUDOPROMPT ERR", err)
-            // even when there's an error, just log the error, and don't throw the error. Instead, print the stdout so it displays what happened
-            resolve(stdout)
+        try {
+          sudo.exec(params.message, options, (err, stdout, stderr) => {
+            if (err) {
+              console.log("SUDOPROMPT ERR", err)
+              // even when there's an error, just log the error, and don't throw the error. Instead, print the stdout so it displays what happened
+              resolve(stdout)
 //            reject(err)
-          } else if (stderr) {
-            console.log("SUDOPROMPT STDERR", stderr)
-            resolve(stdout)
+            } else if (stderr) {
+              console.log("SUDOPROMPT STDERR", stderr)
+              resolve(stdout)
 //            reject(stderr)
-          } else {
-            resolve(stdout)
-          }
-        });
-
-        // Immediately revert env back to original
-        process.env = old_env
+            } else {
+              resolve(stdout)
+            }
+          });
+        } finally {
+          // Restore the environment even if the elevation helper throws.
+          process.env = old_env
+        }
       })
       if (ondata) ondata({
         id: this.id,
@@ -1282,7 +1284,7 @@ class Shell {
           // libraries after all compiler activation scripts have completed.
           // CALL's second expansion is required because these commands are
           // joined on one cmd.exe line and must read LIB after vcvars updates it.
-          conda_activation.push(`CALL set "LIB=%%CONDA_PREFIX%%\\Library\\lib;%%CUDA_HOME%%\\lib;%%LIB%%"`)
+          conda_activation.push(`CALL set ^"LIB=%^CONDA_PREFIX%\\Library\\lib;%^CUDA_HOME%\\lib;%^LIB%^"`)
         } catch (e) {
           console.log('vc vars setup', e)
         }
@@ -1396,11 +1398,20 @@ class Shell {
               `python -m venv ${shellEnvPath}`,
               activate_command,
 //              `python -m pip install --upgrade pip setuptools wheel`,
-              deactivate_path,
 //              timeout,
-              activate_command,
 //              timeout,
             ]
+            // Base is prepared during setup; custom Conda Python needs its own seed.
+            if (!conda_activate && (conda_path || (conda_name && conda_name !== 'base'))) {
+              const prefix = conda_path ? path.resolve(params.path, conda_path) : this.kernel.bin.path('miniforge/envs', conda_name)
+              if (normalizeComparablePath(prefix, this.platform) !== normalizeComparablePath(this.kernel.bin.path('miniforge'), this.platform)) {
+                const args = [PIP_SEED_SCRIPT, this.kernel.bin.path(PIP_WHEEL.filename), prefix]
+                const command = this.isCmdShell() ? `python -I -B ${args.map(value => `"${value}"`).join(' ')}` : this.build({ message: { _: ['python', '-I', '-B', ...args] } })
+                venv_activation.unshift(this.isPowerShell()
+                  ? `${command}; if (!$?) { exit 1 }`
+                  : this.isCmdShell() ? `(${command} || exit 1)` : `${command} || exit $?`)
+              }
+            }
           }
         }
       } else {

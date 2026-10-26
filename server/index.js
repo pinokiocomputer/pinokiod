@@ -34,6 +34,7 @@ const Git = require("../kernel/git")
 const TerminalApi = require('../kernel/api/terminal')
 const PluginSources = require("../kernel/plugin_sources")
 const ManagedSkills = require("../kernel/managed_skills")
+const { rewriteHref: rewriteAnywhereHref } = require("../kernel/anywhere/serve")
 const { isPathRemovalBlockedError, removePath } = require("../kernel/path_removal")
 
 const git = require('isomorphic-git')
@@ -496,6 +497,13 @@ class Server {
 //    this.killTrackedProcesses()
     if (this.kernel && this.kernel.processes && this.kernel.processes.caddy_pid) {
       this.killProcessTree(this.kernel.processes.caddy_pid, 'kill caddy')
+    }
+    if (this.kernel && this.kernel.anywhere) {
+      try {
+        this.kernel.anywhere.killSync()
+      } catch (error) {
+        console.error('Failed to kill tailscaled', error)
+      }
     }
     this.killProcessTree(process.pid, 'kill self')
   }
@@ -1011,16 +1019,82 @@ class Server {
     routes.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
     return routes
   }
-  async collectHomeServerApps() {
-    const apps = []
-    if (!this.kernel || !this.kernel.api || typeof this.kernel.api.listApps !== "function") {
-      return apps
+  // ---------------- Pinokio Anywhere ----------------
+  portFromUrl(value) {
+    if (!value || typeof value !== "string") return null
+    try {
+      const parsed = new URL(value)
+      if (parsed.port) return Number(parsed.port)
+    } catch (_) { }
+    return null
+  }
+  async composeAnywhereStatus({ light } = {}) {
+    const anywhere = this.kernel ? this.kernel.anywhere : null
+    if (!anywhere) {
+      return { phase: "setup", installed: false, enabled: false, running: false }
+    }
+    let snap
+    try {
+      snap = await anywhere.snapshot()
+    } catch (error) {
+      return { phase: "error", installed: true, enabled: true, running: false, error: error && error.message ? error.message : String(error) }
+    }
+    if (light) {
+      return snap
     }
     let entries = []
     try {
       entries = await this.kernel.api.listApps()
-    } catch (_) {
-      entries = []
+    } catch (error) {
+      return Object.assign(snap, { phase: "error", error: `Could not list apps: ${error.message}` })
+    }
+    snap.installed = entries.length
+    if (snap.phase === "ready") {
+      const serveByLocalPort = new Map((snap.serve || []).map((entry) => [entry.local, entry]))
+      let running = []
+      try {
+        running = await this.collectHomeServerApps(entries, true)
+      } catch (error) {
+        return Object.assign(snap, { phase: "error", error: `Could not list running apps: ${error.message}` })
+      }
+      snap.apps = []
+      for (const app of running) {
+        const port = this.portFromUrl(app.ready_url || app.url)
+        const entry = port ? serveByLocalPort.get(port) : null
+        snap.apps.push({
+          id: app.id,
+          name: app.name,
+          icon: app.icon,
+          state: entry ? app.state : (app.state === "ready" ? "publishing" : app.state),
+          remote: entry ? rewriteAnywhereHref(app.ready_url || app.url, snap.serve) : null,
+          exposed: !!entry,
+        })
+      }
+    }
+    if (snap.connectUrl) {
+      if (!this.anywhereQrCache || this.anywhereQrCache.url !== snap.connectUrl) {
+        try {
+          this.anywhereQrCache = { url: snap.connectUrl, data: await QRCode.toDataURL(snap.connectUrl, { margin: 1, scale: 6 }) }
+        } catch (_) {
+          this.anywhereQrCache = { url: snap.connectUrl, data: null }
+        }
+      }
+      snap.qr = this.anywhereQrCache.data
+    }
+    return snap
+  }
+  // `entries`: an app list from kernel.api.listApps() the caller already has
+  async collectHomeServerApps(entries = null, strict = false) {
+    const apps = []
+    if (!this.kernel || !this.kernel.api || typeof this.kernel.api.listApps !== "function") {
+      return apps
+    }
+    if (!Array.isArray(entries)) {
+      try {
+        entries = await this.kernel.api.listApps()
+      } catch (_) {
+        entries = []
+      }
     }
     for (const entry of entries) {
       const appId = entry && (entry.id || entry.name) ? String(entry.id || entry.name) : ""
@@ -1033,7 +1107,8 @@ class Server {
         runtime = this.appRegistry && typeof this.appRegistry.collectAppRuntime === "function"
           ? this.appRegistry.collectAppRuntime(appRoot)
           : null
-      } catch (_) {
+      } catch (error) {
+        if (strict) throw error
         runtime = null
       }
       if (!runtime || !runtime.running) {
@@ -4900,6 +4975,12 @@ class Server {
 //          config.icon = "/pinokio-white.png"
 //        }
 //      }
+      // Pinokio Anywhere: a visitor on the node's own Tailscale name gets each
+      // published app's fixed https address; any other host is left for the
+      // Home Server rewrite below, exactly as before.
+      if (this.kernel.anywhere) {
+        await this.kernel.anywhere.rewriteMenu(req.$source && req.$source.host, config.menu)
+      }
       config = Util.rewrite_localhost(this.kernel, config, req.$source)
       return config
     } else {
@@ -6757,6 +6838,8 @@ class Server {
         protocol,
         host: forwardedHost || req.get("host")
       }
+      // Pinokio Anywhere: only a visitor on the node's own Tailscale name gets the web-app manifest
+      res.locals.anywhere_host = !!(this.kernel && this.kernel.anywhere && this.kernel.anywhere.isNodeHost(req.$source.host))
       next()
     })
     if (this.kernel.homedir) {
@@ -14159,6 +14242,57 @@ class Server {
         allow_dns_creation,
       })
     }))
+    this.app.get("/anywhere", ex(async (req, res) => {
+      let { install_required, requirements_pending } = await this.kernel.bin.check({
+        bin: this.kernel.bin.preset("anywhere"),
+      })
+      if (!requirements_pending && install_required) {
+        res.redirect("/setup/anywhere?callback=/anywhere")
+        return
+      }
+      const anywhere = this.kernel.anywhere
+      // first visit after install: switch it on, the page then walks the user
+      // through sign-in. Later visits respect the on/off switch.
+      if (anywhere && !requirements_pending && !(await anywhere.configured())) {
+        anywhere.enable().catch((err) => {
+          console.log("[anywhere] enable failed", err && err.message ? err.message : err)
+        })
+      }
+      const status = await this.composeAnywhereStatus()
+      res.render("anywhere", {
+        status,
+        theme: this.theme,
+        agent: req.agent,
+      })
+    }))
+    // the phone-first launcher: running apps with their stable Tailscale addresses
+    this.app.get("/remote", ex(async (req, res) => {
+      res.render("remote", {
+        status: await this.composeAnywhereStatus(),
+        theme: this.theme,
+      })
+    }))
+    this.app.get("/anywhere/status", ex(async (req, res) => {
+      res.set("Cache-Control", "no-store")
+      res.json(await this.composeAnywhereStatus({ light: req.query.light === "1" }))
+    }))
+    const anywhereAction = (label, fn) => ex(async (req, res) => {
+      const anywhere = this.kernel.anywhere
+      if (!anywhere) {
+        res.status(500).json({ success: false, error: "Pinokio Anywhere is not available" })
+        return
+      }
+      try {
+        await fn(anywhere)
+        res.json({ success: true, status: await this.composeAnywhereStatus() })
+      } catch (error) {
+        console.log(`[anywhere] ${label} failed`, error)
+        res.status(500).json({ success: false, error: error && error.message ? error.message : String(error) })
+      }
+    })
+    this.app.post("/anywhere/start", anywhereAction("start", (anywhere) => anywhere.enable()))
+    this.app.post("/anywhere/stop", anywhereAction("stop", (anywhere) => anywhere.disable()))
+    this.app.post("/anywhere/logout", anywhereAction("logout", (anywhere) => anywhere.logout()))
     this.app.get("/network", ex(async (req, res) => {
       let protocol = req.get('X-Forwarded-Proto') || "http"
       let { requirements, install_required, requirements_pending, error } = await this.kernel.bin.check({

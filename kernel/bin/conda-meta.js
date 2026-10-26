@@ -2,6 +2,8 @@ const fs = require('fs')
 const path = require('path')
 const { execFile } = require('child_process')
 const { managedPythonEnv } = require('../python_env')
+const semver = require('semver')
+const { PIP_MIN_VERSION, PIP_SEED_SCRIPT } = require('./conda-pins')
 
 async function buildCondaListFromMeta(minicondaPath, useCondaList) {
   if (!useCondaList) {
@@ -108,7 +110,38 @@ function resolveCondaBinary(minicondaPath, platform = process.platform, allowFal
   return allowFallback ? 'conda' : null
 }
 
+async function hasSecureManagedPip(prefix, platform = process.platform) {
+  const python = path.join(prefix, platform === 'win32' ? 'python.exe' : 'bin/python')
+  return await new Promise(resolve => {
+    execFile(python, ['-I', '-m', 'pip', '--version'], {
+      env: managedPythonEnv(), windowsHide: true, timeout: 15000,
+    }, (error, stdout) => {
+      const version = !error && semver.coerce(String(stdout).trim().match(/^pip\s+(\S+)/)?.[1] || '')
+      resolve(!!version && semver.gte(version, PIP_MIN_VERSION))
+    })
+  })
+}
+
+async function runPipSeedRepair(prefix, wheel, platform = process.platform, check = false) {
+  const python = path.join(prefix, platform === 'win32' ? 'python.exe' : 'bin/python')
+  return await new Promise((resolve, reject) => {
+    execFile(python, ['-I', '-B', PIP_SEED_SCRIPT, wheel, prefix, ...(check ? ['--check'] : [])], {
+      env: managedPythonEnv(), windowsHide: true, timeout: 15000,
+    }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`Managed Python pip seed ${check ? 'check' : 'repair'} failed: ${stderr || error.message}`))
+      else resolve(stdout)
+    })
+  })
+}
+
+async function hasSecureManagedPipSeed(prefix, wheel, platform = process.platform) {
+  return await runPipSeedRepair(prefix, wheel, platform, true).then(() => true, () => false)
+}
+
 module.exports = {
   buildCondaListFromMeta,
   managedCondaRuns,
+  hasSecureManagedPip,
+  hasSecureManagedPipSeed,
+  runPipSeedRepair,
 }

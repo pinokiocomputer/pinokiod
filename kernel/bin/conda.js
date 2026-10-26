@@ -1,18 +1,34 @@
 const fs = require('fs')
 const { glob } = require('glob')
 const semver = require('semver')
+const { createHash, randomUUID } = require('crypto')
 const { isPathRemovalBlockedError, removePath } = require('../path_removal')
-const { buildCondaListFromMeta, managedCondaRuns } = require('./conda-meta')
+const { buildCondaListFromMeta, managedCondaRuns, hasSecureManagedPip, hasSecureManagedPipSeed, runPipSeedRepair } = require('./conda-meta')
 const {
   CONDA_PIN_VERSION,
+  PIP_WHEEL,
+  TLS_PACKAGE_SPECS,
+  hasSecureTlsPackages,
   PYTHON_INSTALL_SPEC,
   WINDOWS_PYTHON_SSL_FIX_SPEC,
   isExpectedCondaPinned,
   isExpectedPythonPinned,
 } = require('./conda-pins')
 
-const MINIFORGE_RELEASE = "26.3.2-3"
+const MINIFORGE_RELEASE = "26.9.4-0"
 const MINIFORGE_BASE_URL = `https://github.com/conda-forge/miniforge/releases/download/${MINIFORGE_RELEASE}`
+// GitHub's published SHA-256 asset digests for Miniforge 26.9.4-0.
+const MINIFORGE_SHA256 = {
+  darwin: {
+    x64: '4bf8d162f90a9ae79fbe1c3b152a9957b6cf4e7385758fa21e0340229d444df1',
+    arm64: '85512f5495465644e09655d84bc1df79d978353abd9ef0d0a8f3df75da44c760',
+  },
+  linux: {
+    x64: '621428f40496a90702753b09237794518a081d9979d9f845a525de761b6056f7',
+    arm64: 'd265b10be348403a3bb8d475ff989beba48db9baa5fe7ee28eb38213538056bb',
+  },
+  win32: { x64: '43638698f5ee811debae27b0dc3ab5c0300129bd400a847376c4bd2f6be15ceb' },
+}
 const CONDA_ROOT_DIR = "miniforge"
 const LEGACY_CONDA_ROOT_DIR = "miniconda"
 
@@ -44,10 +60,49 @@ class Conda {
   pinnedPackages() {
     return [
       `conda ==${CONDA_PIN_VERSION}`,
+      ...TLS_PACKAGE_SPECS,
     ].join("\n")
   }
   async hasCondaMeta() {
     return await this.kernel.exists(`bin/${CONDA_ROOT_DIR}/conda-meta`)
+  }
+  async verifyInstaller(installer) {
+    const expected = MINIFORGE_SHA256[this.kernel.platform]?.[this.kernel.arch]
+    const hash = createHash('sha256')
+    for await (const chunk of fs.createReadStream(this.kernel.bin.path(installer))) {
+      hash.update(chunk)
+    }
+    if (!expected || hash.digest('hex') !== expected) {
+      throw new Error('Miniforge installer SHA-256 verification failed. The installer was not run and existing environments were preserved.')
+    }
+  }
+  async cachePipWheel(ondata) {
+    const destination = this.kernel.bin.path(PIP_WHEEL.filename)
+    const verified = async file => {
+      const hash = createHash('sha256')
+      try {
+        for await (const chunk of fs.createReadStream(file)) hash.update(chunk)
+        return hash.digest('hex') === PIP_WHEEL.sha256
+      } catch (error) {
+        if (error.code === 'ENOENT') return false
+        throw error
+      }
+    }
+    if (await verified(destination)) return destination
+    const temporary = `.pip-seed-${randomUUID()}.whl`
+    const temporaryPath = this.kernel.bin.path(temporary)
+    try {
+      await this.kernel.bin.download(PIP_WHEEL.url, temporary, ondata)
+      if (!(await verified(temporaryPath))) throw new Error('Pip wheel SHA-256 verification failed; the runtime was not changed.')
+      await fs.promises.rename(temporaryPath, destination)
+    } finally {
+      await fs.promises.rm(temporaryPath, { force: true })
+    }
+    return destination
+  }
+  async preparePipSeed(ondata) {
+    const wheel = await this.cachePipWheel(ondata)
+    await runPipSeedRepair(this.kernel.bin.path(CONDA_ROOT_DIR), wheel, this.kernel.platform)
   }
   env() {
     let base = {
@@ -78,6 +133,7 @@ class Conda {
 channel_priority: flexible
 create_default_packages:
   - ${PYTHON_INSTALL_SPEC}
+${TLS_PACKAGE_SPECS.map(spec => `  - ${spec}`).join("\n")}
 envs_dirs:
   - ${this.kernel.bin.path(`${CONDA_ROOT_DIR}/envs`)}
 pkgs_dirs:
@@ -93,7 +149,7 @@ report_errors: false`)
       }
     }
   }
-  async check() {
+  async check({ pipSeed = true } = {}) {
     let res = await buildCondaListFromMeta(this.kernel.bin.path(CONDA_ROOT_DIR))
 
     let lines = res.response.split(/[\r\n]+/)
@@ -138,16 +194,54 @@ report_errors: false`)
     this.kernel.bin.installed.conda = conda
     this.kernel.bin.installed.conda_versions = conda_versions
     this.kernel.bin.installed.conda_builds = conda_builds
-    if (!(conda_check.conda && conda_check.mamba && conda_check.python)) {
+    if (!(conda_check.conda && conda_check.mamba && conda_check.python && hasSecureTlsPackages(conda_versions))) {
       return false
     }
-    return await managedCondaRuns(this.kernel.bin.path(CONDA_ROOT_DIR), this.kernel.platform)
+    return await hasSecureManagedPip(this.kernel.bin.path(CONDA_ROOT_DIR), this.kernel.platform) &&
+      (!pipSeed || await hasSecureManagedPipSeed(this.kernel.bin.path(CONDA_ROOT_DIR), this.kernel.bin.path(PIP_WHEEL.filename), this.kernel.platform)) &&
+      await managedCondaRuns(this.kernel.bin.path(CONDA_ROOT_DIR), this.kernel.platform)
   }
   async install(req, ondata) {
+    await this.check()
+    const { conda_versions: versions, conda_builds: builds } = this.kernel.bin.installed
+    if (isExpectedCondaPinned(versions.conda) &&
+        isExpectedPythonPinned(this.kernel.platform, versions.python, builds.python) &&
+        await managedCondaRuns(this.kernel.bin.path(CONDA_ROOT_DIR), this.kernel.platform)) {
+      await this.init()
+      const solverReady = semver.satisfies(semver.coerce(versions['conda-libmamba-solver']) || '0.0.0', '>=25.4.0')
+      if (solverReady && hasSecureTlsPackages(versions) && await hasSecureManagedPip(this.kernel.bin.path(CONDA_ROOT_DIR), this.kernel.platform)) {
+        // Seed/cache damage is repaired without reinstalling Python or Conda.
+        await this.preparePipSeed(ondata)
+        if (!(await this.check())) throw new Error('Managed Python pip seed repair failed; existing environments were preserved.')
+        return
+      }
+      // Refresh a working runtime in place, preserving named app environments.
+      await this.cachePipWheel(ondata)
+      if (!solverReady || !hasSecureTlsPackages(versions)) {
+        const result = await this.kernel.bin.exec({
+          message: [
+            `conda install -y${solverReady ? '' : ' --solver classic'} --override-channels -c conda-forge "${this.kernel.platform === "win32" ? WINDOWS_PYTHON_SSL_FIX_SPEC : PYTHON_INSTALL_SPEC}" "conda-libmamba-solver>=25.4.0" ${TLS_PACKAGE_SPECS.map(spec => `"${spec}"`).join(" ")}`,
+          ],
+        }, ondata)
+        if (result?.error?.length) throw new Error("Conda certificate update failed; existing environments were preserved.")
+      }
+      if (!(await hasSecureManagedPip(this.kernel.bin.path(CONDA_ROOT_DIR), this.kernel.platform))) {
+        const pip = await this.kernel.bin.exec({
+          message: { _: ['python', '-I', '-m', 'pip', '--isolated', 'install', '--no-index', PIP_WHEEL.filename] },
+        }, ondata)
+        if (pip?.error?.length) throw new Error("Conda certificate update failed; existing environments were preserved.")
+      }
+      await this.preparePipSeed(ondata)
+      if (!(await this.check())) throw new Error("Conda certificate update failed; existing environments were preserved.")
+      return
+    }
     for(let i=0; i<5; i++) {
       await this._install(req, ondata)
-      let installed = await this.check()
+      let installed = await this.check({ pipSeed: false })
       if (installed) {
+        if (!(await hasSecureManagedPipSeed(this.kernel.bin.path(CONDA_ROOT_DIR), this.kernel.bin.path(PIP_WHEEL.filename), this.kernel.platform))) {
+          throw new Error('Managed Python pip seed verification failed; the runtime was preserved.')
+        }
         console.log("Conda properly installed and updated")
         return
       } else {
@@ -156,6 +250,7 @@ report_errors: false`)
     }
   }
   async _install(req, ondata) {
+    await this.cachePipWheel(ondata)
     const installer_url = this.urls[this.kernel.platform][this.kernel.arch]
     const installer = this.installer[this.kernel.platform]
     const install_path = this.kernel.bin.path(CONDA_ROOT_DIR)
@@ -170,6 +265,7 @@ report_errors: false`)
 
     ondata({ raw: `downloading installer: ${installer_url}...\r\n` })
     await this.kernel.bin.download(installer_url, installer, ondata)
+    await this.verifyInstaller(installer)
 
     const caddy = this.kernel.bin.mod && this.kernel.bin.mod.caddy
     if (caddy && typeof caddy.running === "function" && await caddy.running()) {
@@ -227,11 +323,13 @@ report_errors: false`)
       `"conda=${CONDA_PIN_VERSION}"`,
       this.kernel.platform === "win32" ? `"${WINDOWS_PYTHON_SSL_FIX_SPEC}"` : `"${PYTHON_INSTALL_SPEC}"`,
       `"conda-libmamba-solver>=25.4.0"`,
+      ...TLS_PACKAGE_SPECS.map(spec => `"${spec}"`),
     ]
 
     let cmds = [
       "conda clean -y --all",
       `conda install -y --override-channels -c conda-forge ${condaPackages.join(" ")} ${mods}`.trim(),
+      { _: ['python', '-I', '-m', 'pip', '--isolated', 'install', '--no-index', PIP_WHEEL.filename] },
     ]
     await this.kernel.bin.exec({
       message: cmds,
@@ -241,6 +339,7 @@ report_errors: false`)
     }, (stream) => {
       ondata(stream)
     })
+    await this.preparePipSeed(ondata)
     if (this.kernel.platform === "win32") {
       // copy python.exe to python3.exe so you can run with both python3 and python
       await fs.promises.copyFile(

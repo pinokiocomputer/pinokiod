@@ -6,15 +6,42 @@ const os = require('node:os')
 const path = require('node:path')
 const test = require('node:test')
 
-const Bin = require('../kernel/bin')
-const Conda = require('../kernel/bin/conda')
+let Bin
+let Conda
 const {
   CONDA_PIN_VERSION,
   PYTHON_INSTALL_SPEC,
   WINDOWS_PYTHON_SSL_FIX_SPEC,
   isExpectedCondaPinned,
   isExpectedPythonPinned,
+  TLS_PACKAGE_SPECS,
+  PIP_MIN_VERSION,
+  PIP_WHEEL,
+  PIP_SEED_SCRIPT,
 } = require('../kernel/bin/conda-pins')
+
+test.beforeEach(t => {
+  const realExecFile = childProcess.execFile.bind(childProcess)
+  t.mock.method(childProcess, 'execFile', (binary, args, options, done) => {
+    if (args[0] !== '-I') return realExecFile(binary, args, options, done)
+    const prefix = path.basename(binary) === 'python.exe' ? path.dirname(binary) : path.dirname(path.dirname(binary))
+    if (args.includes(PIP_SEED_SCRIPT)) {
+      const marker = path.join(prefix, 'test-pip-seed')
+      const operation = args.includes('--check') ? fs.readFile(marker, 'utf8') : fs.writeFile(marker, 'ready')
+      operation.then(() => done(null, ''), error => done(error, '', error.message))
+      return
+    }
+    assert.deepEqual(args, ['-I', '-m', 'pip', '--version'])
+    fs.readFile(path.join(prefix, 'test-pip-version'), 'utf8').then(
+      version => done(null, `pip ${version.trim()} from ${prefix} (python 3.10)`), error => done(error, '')
+    )
+  })
+  for (const file of ['../kernel/bin/conda-meta', '../kernel/bin/conda', '../kernel/bin']) {
+    delete require.cache[require.resolve(file)]
+  }
+  Bin = require('../kernel/bin')
+  Conda = require('../kernel/bin/conda')
+})
 
 async function pathExists(target) {
   return fs.access(target).then(() => true).catch(() => false)
@@ -49,6 +76,11 @@ async function writeHealthyCondaMeta(root, platform = 'win32', condaVersion = CO
   await writeCondaMeta(root, 'conda', condaVersion, 'py310')
   await writeCondaMeta(root, 'conda-libmamba-solver', '25.4.0', 'pyhd3eb1b0_0')
   await writeCondaMeta(root, 'python', '3.10.20', platform === 'win32' ? 'h4de0772_1_cpython' : 'cpython')
+  for (const name of ['ca-certificates', 'certifi']) {
+    await writeCondaMeta(root, name, '2026.10.19')
+  }
+  await fs.writeFile(path.join(root, 'bin/miniforge/test-pip-version'), PIP_MIN_VERSION)
+  await fs.writeFile(path.join(root, 'bin/miniforge/test-pip-seed'), 'ready')
 }
 
 async function writeFakeManagedConda(root, platform = 'win32') {
@@ -87,6 +119,8 @@ function restoreEnv(name, value) {
 function createConda(kernel) {
   const conda = new Conda()
   conda.kernel = kernel
+  conda.verifyInstaller = async () => {} // Installer lifecycle tests mock the download.
+  conda.cachePipWheel = async () => kernel.bin.path(PIP_WHEEL.filename)
   return conda
 }
 
@@ -161,7 +195,7 @@ test('Conda uses Miniforge assets and writes conda-forge-only config', async () 
 
   assert.equal(
     conda.urls.win32.x64,
-    'https://github.com/conda-forge/miniforge/releases/download/26.3.2-3/Miniforge3-Windows-x86_64.exe'
+    'https://github.com/conda-forge/miniforge/releases/download/26.9.4-0/Miniforge3-Windows-x86_64.exe'
   )
 
   await conda.init()
@@ -201,7 +235,7 @@ test('Conda init writes the current Conda pin into an existing runtime', async (
 
   assert.equal(
     await fs.readFile(path.join(root, 'bin', 'miniforge', 'conda-meta', 'pinned'), 'utf8'),
-    'conda ==26.5.3'
+    ['conda ==26.5.3', ...TLS_PACKAGE_SPECS].join('\n')
   )
 })
 
@@ -253,13 +287,14 @@ test('Conda install requests the Python 3.10.20 pin on macOS/Linux', async () =>
   assert.equal(await pathExists(path.join(root, 'bin', 'miniconda')), true)
   const condaInstall = calls.find((call) => Array.isArray(call.message))
   assert.ok(condaInstall)
+  assert.deepEqual(condaInstall.message[2], { _: ['python', '-I', '-m', 'pip', '--isolated', 'install', '--no-index', PIP_WHEEL.filename] })
   assert.equal(
     condaInstall.message[1],
-    'conda install -y --override-channels -c conda-forge "conda=26.5.3" "python=3.10.20" "conda-libmamba-solver>=25.4.0"'
+    'conda install -y --override-channels -c conda-forge "conda=26.5.3" "python=3.10.20" "conda-libmamba-solver>=25.4.0" "ca-certificates>=2026.10.19" "certifi>=2026.10.19"'
   )
   assert.equal(
     await fs.readFile(path.join(root, 'bin', 'miniforge', 'conda-meta', 'pinned'), 'utf8'),
-    'conda ==26.5.3'
+    ['conda ==26.5.3', ...TLS_PACKAGE_SPECS].join('\n')
   )
 })
 
@@ -287,7 +322,7 @@ test('Conda install keeps the Windows Python 3.10.20 SSL-fixed build pin', async
   assert.ok(condaInstall)
   assert.equal(
     condaInstall.message[1],
-    'conda install -y --override-channels -c conda-forge "conda=26.5.3" "python=3.10.20=*_1_cpython" "conda-libmamba-solver>=25.4.0"'
+    'conda install -y --override-channels -c conda-forge "conda=26.5.3" "python=3.10.20=*_1_cpython" "conda-libmamba-solver>=25.4.0" "ca-certificates>=2026.10.19" "certifi>=2026.10.19"'
   )
 })
 
@@ -319,7 +354,7 @@ test('Conda install replaces the stale runtime and rebuilds declared Conda modul
   assert.ok(condaInstall)
   assert.equal(
     condaInstall.message[1],
-    'conda install -y --override-channels -c conda-forge "conda=26.5.3" "python=3.10.20" "conda-libmamba-solver>=25.4.0" uv=0.11.23 nodejs=22.21.1 pnpm'
+    'conda install -y --override-channels -c conda-forge "conda=26.5.3" "python=3.10.20" "conda-libmamba-solver>=25.4.0" "ca-certificates>=2026.10.19" "certifi>=2026.10.19" uv=0.11.23 nodejs=22.21.1 pnpm'
   )
 })
 
@@ -581,5 +616,391 @@ test('Conda install reports recovery details when the old runtime cannot be remo
     }
   } finally {
     fsModule.promises.rm = originalRm
+  }
+})
+
+
+test('stale certificate packages trigger the existing Conda setup checks', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-conda-certs-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await writeHealthyCondaMeta(root, 'darwin')
+  await writeFakeManagedConda(root, 'darwin')
+  for (const name of ['ca-certificates', 'certifi']) {
+    await fs.rm(path.join(root, 'bin/miniforge/conda-meta', `${name}-2026.10.19.json`))
+    await writeCondaMeta(root, name, '2026.4.22')
+  }
+  assert.equal(await createConda(createKernel(root, 'darwin')).check(), false)
+  const bin = createBin(root, 'darwin')
+  await bin.tryList()
+  assert.equal(bin.correct_conda, false)
+})
+
+test('tampered Miniforge installers stop immediately and leave the runtime untouched', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-conda-hash-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await createMiniforge(root)
+  const kernel = createKernel(root, 'darwin')
+  let downloads = 0
+  kernel.bin.download = async () => {
+    downloads++
+    await fs.writeFile(path.join(root, 'bin/installer.sh'), 'tampered')
+  }
+  kernel.bin.mod = { caddy: { running: () => assert.fail('must verify before stopping services') } }
+  const conda = new Conda()
+  conda.kernel = kernel
+  conda.cachePipWheel = async () => kernel.bin.path(PIP_WHEEL.filename)
+  await assert.rejects(conda.install({}, () => {}), /SHA-256 verification failed/)
+  assert.equal(downloads, 1)
+  assert.equal(await pathExists(path.join(root, 'bin/miniforge/Scripts/conda.exe')), true)
+})
+
+test('old or missing pip cannot pass readiness even with current CA packages', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-pip-ready-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await writeHealthyCondaMeta(root, 'darwin')
+  await writeFakeManagedConda(root, 'darwin')
+  for (const version of ['26.2.1', null]) {
+    const pip = path.join(root, 'bin/miniforge/test-pip-version')
+    if (version) await fs.writeFile(pip, version)
+    else await fs.rm(pip)
+    assert.equal(await createConda(createKernel(root, 'darwin')).check(), false)
+    const bin = createBin(root, 'darwin')
+    await bin.tryList()
+    assert.equal(bin.correct_conda, false)
+  }
+})
+
+test('certificate refresh preserves named environments and existing configuration', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-ca-refresh-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  for (const platform of ['win32', 'darwin', 'linux']) {
+    const dir = path.join(root, platform)
+    await writeHealthyCondaMeta(dir, platform)
+    await writeFakeManagedConda(dir, platform)
+    for (const name of ['ca-certificates', 'certifi']) {
+      await fs.rm(path.join(dir, 'bin/miniforge/conda-meta', `${name}-2026.10.19.json`))
+    }
+    await fs.writeFile(path.join(dir, 'bin/miniforge/test-pip-version'), '23.0.1')
+    const marker = path.join(dir, 'bin/miniforge/envs/app/keep')
+    await fs.mkdir(path.dirname(marker), { recursive: true })
+    await fs.writeFile(marker, 'existing app')
+    const config = 'CONDA_SSL_VERIFY=private CA.pem\nPIP_CONFIG_FILE=pip.conf\n'
+    await fs.writeFile(path.join(dir, 'ENVIRONMENT'), config)
+    const kernel = createKernel(dir, platform)
+    const calls = []
+    kernel.bin.download = async () => assert.fail('must not replace a working runtime')
+    kernel.bin.exec = async payload => {
+      calls.push(payload)
+      await writeHealthyCondaMeta(dir, platform)
+      return {}
+    }
+    await createConda(kernel).install({}, () => {})
+    assert.equal(await fs.readFile(marker, 'utf8'), 'existing app')
+    assert.equal(await fs.readFile(path.join(dir, 'ENVIRONMENT'), 'utf8'), config)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].env, undefined)
+    assert.equal(calls[0]['-env'], undefined)
+    const python = platform === 'win32' ? WINDOWS_PYTHON_SSL_FIX_SPEC : PYTHON_INSTALL_SPEC
+    assert.deepEqual(calls[0].message, [
+      `conda install -y --override-channels -c conda-forge "${python}" "conda-libmamba-solver>=25.4.0" ${TLS_PACKAGE_SPECS.map(spec => `"${spec}"`).join(' ')}`,
+    ])
+  }
+})
+
+test('a missing or old solver is repaired in place when TLS and pip are already current', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-solver-repair-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  for (const platform of ['darwin', 'win32', 'linux']) {
+    for (const version of [null, '24.9.0', '25.3.0']) {
+      const dir = path.join(root, platform, String(version))
+      await writeHealthyCondaMeta(dir, platform)
+      await writeFakeManagedConda(dir, platform)
+      await fs.rm(path.join(dir, 'bin/miniforge/conda-meta/conda-libmamba-solver-25.4.0.json'))
+      if (version) await writeCondaMeta(dir, 'conda-libmamba-solver', version)
+      const marker = path.join(dir, 'bin/miniforge/envs/app/keep')
+      await fs.mkdir(path.dirname(marker), { recursive: true })
+      await fs.writeFile(marker, 'existing app')
+      const kernel = createKernel(dir, platform)
+      let installs = 0
+      kernel.bin.download = async () => assert.fail('must not replace the runtime')
+      kernel.bin.exec = async ({ message }) => {
+        installs++
+        assert.match(message[0], /conda install -y --solver classic /)
+        assert.match(message[0], /"conda-libmamba-solver>=25\.4\.0"/)
+        if (version) await fs.rm(path.join(dir, `bin/miniforge/conda-meta/conda-libmamba-solver-${version}.json`))
+        await writeHealthyCondaMeta(dir, platform)
+        return {}
+      }
+      const conda = createConda(kernel)
+      assert.equal(await conda.check(), false)
+      await conda.install({}, () => {})
+      assert.equal(await conda.check(), true)
+      await conda.install({}, () => {})
+      assert.equal(installs, 1, 'a retry uses the repaired solver')
+      assert.equal(await fs.readFile(marker, 'utf8'), 'existing app')
+    }
+  }
+})
+
+test('in-place repair checks pip after Conda changes it and never downgrades newer pip', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-pip-refresh-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  for (const platform of ['darwin', 'win32', 'linux']) {
+    for (const [before, after] of [['27.0', '27.0'], ['27.0', '23.0.1'], ['23.0.1', '23.0.1'], ['23.0.1', '27.0']]) {
+      const dir = path.join(root, platform, before, after)
+      await writeHealthyCondaMeta(dir, platform)
+      await writeFakeManagedConda(dir, platform)
+      // Force a repair independently of the starting pip version.
+      await fs.rm(path.join(dir, 'bin/miniforge/conda-meta/conda-libmamba-solver-25.4.0.json'))
+      const version = path.join(dir, 'bin/miniforge/test-pip-version')
+      await fs.writeFile(version, before)
+      const marker = path.join(dir, 'bin/miniforge/envs/app/keep')
+      await fs.mkdir(path.dirname(marker), { recursive: true })
+      await fs.writeFile(marker, 'existing app')
+      const kernel = createKernel(dir, platform)
+      let pipInstalls = 0
+      kernel.bin.download = async () => assert.fail('must not replace the runtime')
+      kernel.bin.exec = async ({ message }) => {
+        if (Array.isArray(message)) {
+          assert.equal(message.length, 1, 'Conda repair must not include an unconditional pip install')
+          await writeHealthyCondaMeta(dir, platform)
+          await fs.writeFile(version, after)
+        } else {
+          pipInstalls++
+          assert.deepEqual(message, { _: ['python', '-I', '-m', 'pip', '--isolated', 'install', '--no-index', PIP_WHEEL.filename] })
+          await fs.writeFile(version, PIP_MIN_VERSION)
+        }
+        return {}
+      }
+      await createConda(kernel).install({}, () => {})
+      assert.equal(pipInstalls, after === '27.0' ? 0 : 1)
+      assert.equal(await fs.readFile(version, 'utf8'), after === '27.0' ? '27.0' : PIP_MIN_VERSION)
+      assert.equal(await fs.readFile(marker, 'utf8'), 'existing app')
+    }
+  }
+})
+
+test('old or missing pip is repaired without a Conda transaction when solver and certificates are current', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-pip-only-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  for (const platform of ['darwin', 'win32', 'linux']) {
+    for (const version of ['23.0.1', null]) {
+      const dir = path.join(root, platform, String(version))
+      await writeHealthyCondaMeta(dir, platform)
+      await writeFakeManagedConda(dir, platform)
+      const pip = path.join(dir, 'bin/miniforge/test-pip-version')
+      if (version) await fs.writeFile(pip, version)
+      else await fs.rm(pip)
+      const seed = path.join(dir, 'bin/miniforge/test-pip-seed')
+      await fs.rm(seed)
+      const marker = path.join(dir, 'bin/miniforge/envs/app/keep')
+      await fs.mkdir(path.dirname(marker), { recursive: true })
+      await fs.writeFile(marker, 'existing app')
+      const kernel = createKernel(dir, platform)
+      let installs = 0
+      kernel.bin.download = async () => assert.fail('must not replace the runtime')
+      kernel.bin.exec = async ({ message }) => {
+        installs++
+        assert.deepEqual(message, { _: ['python', '-I', '-m', 'pip', '--isolated', 'install', '--no-index', PIP_WHEEL.filename] })
+        await fs.writeFile(pip, PIP_MIN_VERSION)
+        return {}
+      }
+      const conda = createConda(kernel)
+      conda._install = async () => assert.fail('must not reinstall the runtime')
+      await conda.install({}, () => {})
+      assert.equal(installs, 1, 'only the verified pip wheel is installed')
+      assert.equal(await conda.check(), true)
+      assert.equal(await fs.readFile(seed, 'utf8'), 'ready')
+      assert.equal(await fs.readFile(marker, 'utf8'), 'existing app')
+    }
+  }
+})
+
+test('failed in-place pip repair preserves app environments and does not proceed to seed repair', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-pip-refresh-fail-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await writeHealthyCondaMeta(root, 'darwin')
+  await writeFakeManagedConda(root, 'darwin')
+  const version = path.join(root, 'bin/miniforge/test-pip-version')
+  await fs.writeFile(version, '23.0.1')
+  const marker = path.join(root, 'bin/miniforge/envs/app/keep')
+  await fs.mkdir(path.dirname(marker), { recursive: true })
+  await fs.writeFile(marker, 'existing app')
+  const kernel = createKernel(root, 'darwin')
+  let calls = 0
+  kernel.bin.exec = async ({ message }) => {
+    calls++
+    assert.equal(Array.isArray(message), false, 'pip-only failure must not run Conda')
+    return { error: ['pip failed'] }
+  }
+  const conda = createConda(kernel)
+  conda.preparePipSeed = async () => assert.fail('a failed pip repair must stop setup')
+  conda._install = async () => assert.fail('must not replace the runtime')
+  await assert.rejects(conda.install({}, () => {}), /existing environments were preserved/)
+  assert.equal(calls, 1)
+  assert.equal(await fs.readFile(marker, 'utf8'), 'existing app')
+})
+
+test('failed refresh reports an error without falling back to runtime replacement', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-ca-failed-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await writeHealthyCondaMeta(root, 'darwin')
+  await writeFakeManagedConda(root, 'darwin')
+  await fs.rm(path.join(root, 'bin/miniforge/conda-meta/certifi-2026.10.19.json'))
+  const marker = path.join(root, 'bin/miniforge/envs/app/keep')
+  await fs.mkdir(path.dirname(marker), { recursive: true })
+  await fs.writeFile(marker, 'preserve')
+  const kernel = createKernel(root, 'darwin')
+  kernel.bin.download = async () => assert.fail('must preserve the runtime')
+  for (const response of [{ error: ['ERROR: download failed'] }, {}]) {
+    await fs.rm(path.join(root, 'bin/miniforge/test-pip-version'), { force: true })
+    kernel.bin.exec = async () => response
+    await assert.rejects(createConda(kernel).install({}, () => {}), /certificate update failed; existing environments were preserved/)
+    assert.equal(await fs.readFile(marker, 'utf8'), 'preserve')
+  }
+})
+
+test('fresh installation retains readiness-based retries after package or pip errors', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-install-retry-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await fs.mkdir(path.join(root, 'bin'), { recursive: true })
+  const kernel = createKernel(root, 'darwin')
+  let attempts = 0
+  kernel.bin.mods = []
+  kernel.bin.download = async () => { attempts++ }
+  kernel.bin.rm = async () => {}
+  kernel.bin.exec = async payload => {
+    if (payload.conda?.skip) {
+      await writeHealthyCondaMeta(root, 'darwin')
+      await writeFakeManagedConda(root, 'darwin')
+      await fs.writeFile(path.join(root, 'bin/miniforge/test-pip-version'), '23.0.1')
+      return {}
+    }
+    assert.deepEqual(payload.env, { PIP_REQUIRE_VIRTUALENV: 'false' })
+    assert.deepEqual(payload.message[2], { _: ['python', '-I', '-m', 'pip', '--isolated', 'install', '--no-index', PIP_WHEEL.filename] })
+    if (attempts === 1) return { error: ['ERROR: pip download failed'] }
+    await fs.writeFile(path.join(root, 'bin/miniforge/test-pip-version'), PIP_MIN_VERSION)
+    return {}
+  }
+  const conda = createConda(kernel)
+  await conda.install({}, () => {})
+  assert.equal(attempts, 2)
+  assert.equal(await conda.check(), true)
+})
+
+test('post-install seed verification failure preserves the runtime and retries repair in place', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-post-install-seed-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await fs.mkdir(path.join(root, 'bin'), { recursive: true })
+  const kernel = createKernel(root, 'darwin')
+  let downloads = 0
+  kernel.bin.mods = []
+  kernel.bin.download = async () => { downloads++ }
+  kernel.bin.rm = async () => {}
+  kernel.bin.exec = async payload => {
+    if (payload.conda?.skip) {
+      await writeHealthyCondaMeta(root, 'darwin')
+      await writeFakeManagedConda(root, 'darwin')
+    }
+    return {}
+  }
+  const conda = createConda(kernel)
+  const prepare = conda.preparePipSeed.bind(conda)
+  const marker = path.join(root, 'bin/miniforge/envs/app/keep')
+  let damaged = false
+  conda.preparePipSeed = async ondata => {
+    await prepare(ondata)
+    if (!damaged) {
+      damaged = true
+      await fs.mkdir(path.dirname(marker), { recursive: true })
+      await fs.writeFile(marker, 'preserve')
+      // Lose the seed after preparation, before the final readiness check.
+      await fs.rm(path.join(root, 'bin/miniforge/test-pip-seed'))
+    }
+  }
+  await assert.rejects(conda.install({}, () => {}), /pip seed verification failed; the runtime was preserved/)
+  assert.equal(downloads, 1)
+  assert.equal(await fs.readFile(marker, 'utf8'), 'preserve')
+  assert.equal(await conda.check(), false)
+  kernel.bin.exec = async () => assert.fail('retry must repair the seed without reinstalling the runtime')
+  await conda.install({}, () => {})
+  assert.equal(downloads, 1)
+  assert.equal(await fs.readFile(marker, 'utf8'), 'preserve')
+  assert.equal(await conda.check(), true)
+})
+
+test('pip readiness accepts two-part release versions through the actual pip CLI', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-pip-release-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await writeHealthyCondaMeta(root, 'darwin')
+  await writeFakeManagedConda(root, 'darwin')
+  for (const version of ['26.3', '27.0']) {
+    await fs.writeFile(path.join(root, 'bin/miniforge/test-pip-version'), version)
+    assert.equal(await createConda(createKernel(root, 'darwin')).check(), true)
+    const bin = createBin(root, 'darwin')
+    await bin.tryList()
+    assert.equal(bin.correct_conda, true)
+  }
+})
+
+test('pip wheel cache verifies downloads, reuses valid data and cleans failed attempts', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-pip-cache-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await fs.mkdir(path.join(root, 'bin'))
+  const kernel = createKernel(root, 'darwin')
+  const conda = new Conda()
+  conda.kernel = kernel
+  const bytes = Buffer.from('test wheel')
+  const originalHash = PIP_WHEEL.sha256
+  PIP_WHEEL.sha256 = require('node:crypto').createHash('sha256').update(bytes).digest('hex')
+  t.after(() => { PIP_WHEEL.sha256 = originalHash })
+  const destination = kernel.bin.path(PIP_WHEEL.filename)
+  let downloads = 0
+  kernel.bin.download = async (url, name) => {
+    assert.equal(url, PIP_WHEEL.url)
+    downloads++
+    await fs.writeFile(kernel.bin.path(name), downloads === 1 ? 'bad download' : bytes)
+  }
+  await assert.rejects(conda.cachePipWheel(() => {}), /SHA-256 verification failed/)
+  assert.deepEqual(await fs.readdir(kernel.bin.path()), [])
+  assert.equal(await conda.cachePipWheel(() => {}), destination)
+  assert.equal(await conda.cachePipWheel(() => {}), destination)
+  assert.equal(downloads, 2)
+  await fs.writeFile(destination, 'damaged cache')
+  await Promise.all([conda.cachePipWheel(() => {}), conda.cachePipWheel(() => {})])
+  assert.deepEqual(await fs.readFile(destination), bytes)
+  assert.deepEqual(await fs.readdir(kernel.bin.path()), [PIP_WHEEL.filename])
+})
+
+test('seed-only damage and repair failure never reinstall Conda or delete app environments', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-seed-only-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  for (const platform of ['darwin', 'win32', 'linux']) {
+    const dir = path.join(root, platform)
+    await writeHealthyCondaMeta(dir, platform)
+    await writeFakeManagedConda(dir, platform)
+    await fs.rm(path.join(dir, 'bin/miniforge/test-pip-seed'))
+    const marker = path.join(dir, 'bin/miniforge/envs/app/keep')
+    await fs.mkdir(path.dirname(marker), { recursive: true })
+    await fs.writeFile(marker, 'preserve')
+    const kernel = createKernel(dir, platform)
+    kernel.bin.exec = async () => assert.fail('seed repair must not run Conda install')
+    kernel.bin.download = async () => assert.fail('seed repair must not download a runtime installer')
+    const conda = createConda(kernel)
+    const repair = conda.preparePipSeed.bind(conda)
+    assert.equal(await conda.check(), false)
+    const bin = createBin(dir, platform)
+    await bin.tryList()
+    assert.equal(bin.correct_conda, false)
+    conda.preparePipSeed = async () => { throw new Error('simulated seed repair failure') }
+    await assert.rejects(conda.install({}, () => {}), /simulated seed repair failure/)
+    assert.equal(await fs.readFile(marker, 'utf8'), 'preserve')
+    conda.preparePipSeed = repair
+    await conda.install({}, () => {})
+    assert.equal(await conda.check(), true)
+    assert.equal(await pathExists(path.join(dir, 'bin/miniconda')), true)
+    await bin.tryList()
+    assert.equal(bin.correct_conda, true)
+    assert.equal(await fs.readFile(marker, 'utf8'), 'preserve')
   }
 })
