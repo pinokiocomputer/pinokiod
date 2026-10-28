@@ -17,7 +17,7 @@ const STALE = '# stale bundle\n-----BEGIN CERTIFICATE-----\nold\n-----END CERTIF
 
 async function tempRoot(t, prefix) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), prefix))
-  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  t.after(() => fs.rm(root, { recursive: true, force: true }).catch(() => {}))
   return root
 }
 
@@ -213,3 +213,103 @@ test('Shell.activate repairs pip in the venv and custom conda env being activate
   assert.equal(await fs.readFile(condaByName, 'utf8'), MANAGED)
   assert.equal(await fs.readFile(base, 'utf8'), STALE)
 })
+
+const { explorerHref } = require('../kernel/cert_env')
+
+test('explorerHref links into the app file explorer under api/ and the home listing elsewhere', () => {
+  const home = path.resolve('/home/u/pinokio')
+  assert.equal(explorerHref(home, path.join(home, 'api', 'my app.git', 'app', 'env', 'lib', 'python3.10', 'site-packages', 'pip', '_vendor', 'certifi')),
+    '/api/my%20app.git/app/env/lib/python3.10/site-packages/pip/_vendor/certifi')
+  assert.equal(explorerHref(home, path.join(home, 'bin', 'miniforge', 'envs', 'custom', 'lib', 'python3.10', 'site-packages', 'pip', '_vendor', 'certifi')),
+    '/files/bin/miniforge/envs/custom/lib/python3.10/site-packages/pip/_vendor/certifi')
+  assert.equal(explorerHref(home, '/elsewhere/env'), null)
+})
+
+const canTestPermissions = process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0
+
+test('a pip bundle that cannot be replaced blocks the launch, names the file, and notifies the app page', { skip: !canTestPermissions && 'needs a non-root POSIX user' }, async t => {
+  const managed = await managedBundle(t, 'linux')
+  const kernel = createKernel(managed.root)
+  const app = path.join(managed.root, 'api', 'demo.git')
+  const prefix = path.join(app, 'app', 'env')
+  const certifiDir = path.join(prefix, 'lib', 'python3.10', 'site-packages', 'pip', '_vendor', 'certifi')
+  const target = path.join(certifiDir, 'cacert.pem')
+  await fs.mkdir(certifiDir, { recursive: true })
+  await fs.writeFile(target, STALE)
+  await fs.chmod(certifiDir, 0o500)
+  t.after(() => fs.chmod(certifiDir, 0o700).catch(() => {}))
+
+  const shell = new Shell(kernel)
+  shell.platform = 'linux'
+  const packets = []
+  shell.ondata = (stream, type) => packets.push({ stream, type })
+
+  await assert.rejects(() => shell.repairPipCertBundle(prefix), error => {
+    assert.match(error.message, /could not replace pip's certificate file/)
+    assert.match(error.message, /Delete this file, then launch the app again/)
+    assert.ok(error.message.includes(target), 'the message names the file to delete')
+    assert.equal(error.path, target)
+    return true
+  })
+  assert.equal(await fs.readFile(target, 'utf8'), STALE, 'the original file is left untouched')
+  assert.deepEqual(await fs.readdir(certifiDir), ['cacert.pem'], 'no temporary file is left behind')
+
+  assert.equal(packets.length, 1)
+  assert.equal(packets[0].type, 'notify')
+  const notice = packets[0].stream
+  assert.equal(notice.type, 'error')
+  assert.equal(notice.target, 'self')
+  assert.equal(notice.href, '/api/demo.git/app/env/lib/python3.10/site-packages/pip/_vendor/certifi')
+  assert.ok(notice.html.includes('Delete this file, then launch the app again'))
+  assert.ok(notice.html.includes(escapeForHtml(target)))
+
+  // The user deletes the file and launches again: the fresh bundle is written and the launch proceeds.
+  await fs.chmod(certifiDir, 0o700)
+  await fs.rm(target)
+  assert.deepEqual(await shell.repairPipCertBundle(prefix), [target])
+  assert.equal(await fs.readFile(target, 'utf8'), MANAGED)
+  if (process.platform !== 'win32') {
+    assert.equal((await fs.stat(target)).mode & 0o777, 0o644, 'a recreated file gets a normal mode')
+  }
+})
+
+test('repairPipVendoredBundle recreates a deleted bundle when pip is present, and ignores an absent pip', async t => {
+  const managed = await managedBundle(t, 'linux')
+  const prefix = path.join(managed.root, 'env')
+  const certifiDir = path.join(prefix, 'lib', 'python3.10', 'site-packages', 'pip', '_vendor', 'certifi')
+  const target = path.join(certifiDir, 'cacert.pem')
+  await fs.mkdir(certifiDir, { recursive: true })
+  assert.deepEqual(await repairPipVendoredBundle(prefix, managed.file, 'linux'), [target])
+  assert.equal(await fs.readFile(target, 'utf8'), MANAGED)
+
+  const noPip = path.join(managed.root, 'nopip')
+  await fs.mkdir(path.join(noPip, 'lib', 'python3.10', 'site-packages'), { recursive: true })
+  assert.deepEqual(await repairPipVendoredBundle(noPip, managed.file, 'linux'), [])
+  assert.equal(await fs.stat(path.join(noPip, 'lib', 'python3.10', 'site-packages', 'pip')).catch(() => null), null, 'nothing is created where pip is absent')
+})
+
+test('Shell.activate stops the step when the pip bundle cannot be replaced', { skip: !canTestPermissions && 'needs a non-root POSIX user' }, async t => {
+  const managed = await managedBundle(t, 'linux')
+  const kernel = createKernel(managed.root)
+  const app = path.join(managed.root, 'api', 'demo.git')
+  const certifiDir = path.join(app, 'env', 'lib', 'python3.10', 'site-packages', 'pip', '_vendor', 'certifi')
+  await fs.mkdir(certifiDir, { recursive: true })
+  await fs.mkdir(path.join(app, 'env', 'bin'), { recursive: true })
+  await fs.writeFile(path.join(certifiDir, 'cacert.pem'), STALE)
+  await fs.chmod(certifiDir, 0o500)
+  t.after(() => fs.chmod(certifiDir, 0o700).catch(() => {}))
+
+  const shell = new Shell(kernel)
+  shell.platform = 'linux'
+  shell.shell = 'bash'
+  shell.env = {}
+  shell.ondata = () => {}
+  shell.conda_hook = () => 'conda hook'
+  shell.condaRuntimeGuard = null
+  await assert.rejects(() => shell.activate({ path: app, venv: 'env', message: ['true'] }), /could not replace pip's certificate file/)
+  await fs.chmod(certifiDir, 0o700)
+})
+
+function escapeForHtml(value) {
+  return require('escape-html')(value)
+}

@@ -23,7 +23,8 @@ const ShellStateSync = require('./shell_state_sync')
 const ShellRunTemplate = require('./api/shell_run_template')
 const { PYTHON_INSTALL_SPEC, PIP_WHEEL, PIP_SEED_SCRIPT } = require('./bin/conda-pins')
 const CondaRuntimeGuard = require('./shell_conda_runtime_guard')
-const { managedCertPaths, applyManagedCertEnv, repairPipVendoredBundle } = require('./cert_env')
+const { managedCertPaths, applyManagedCertEnv, repairPipVendoredBundle, explorerHref } = require('./cert_env')
+const escapeHtml = require('escape-html')
 const home = os.homedir()
 const WINDOWS_CMD_CONDA_COMMAND_PATTERN = /(?:^|[&|()]\s*)@?\s*(?:call\s+)?(?:"[^"]*[\\/]conda(?:\.bat|\.exe)?"|(?:[a-z]:)?[^&|()\s"]*[\\/]conda(?:\.bat|\.exe)?|conda(?:\.bat|\.exe)?)\s+/i
 
@@ -948,18 +949,40 @@ class Shell {
   // pip ignores the certificate environment for the certifi copy it carries, so an existing
   // environment's pip is brought in line by replacing that one file with the managed bundle.
   // Runs for the environment being activated only; a match costs one file read.
+  // A replacement that fails stops the launch: the app must not run against a stale list
+  // without the user knowing. They are told which file to delete, and relaunching retries.
   async repairPipCertBundle(prefix) {
+    const managedCert = managedCertPaths(this.kernel.homedir, this.platform)
+    let repaired
     try {
-      const managedCert = managedCertPaths(this.kernel.homedir, this.platform)
-      const repaired = await repairPipVendoredBundle(prefix, managedCert.file, this.platform)
-      for (const target of repaired) {
-        console.log(`[cert] replaced pip's vendored CA bundle: ${target}`)
-      }
-      return repaired
+      repaired = await repairPipVendoredBundle(prefix, managedCert.file, this.platform)
     } catch (error) {
-      console.log(`[cert] pip CA bundle repair skipped for ${prefix}: ${error.message}`)
-      return []
+      const target = error.target || prefix
+      const reason = error.message
+      const message = `Pinokio could not replace pip's certificate file for this app (${reason}). Delete this file, then launch the app again: ${target}`
+      if (typeof this.ondata === "function") {
+        const href = explorerHref(this.kernel.homedir, path.dirname(target))
+        this.ondata({
+          html: [
+            `<b>Certificate update blocked</b>`,
+            `Pinokio could not replace pip's certificate file for this app (${escapeHtml(reason)}).`,
+            `Delete this file, then launch the app again:`,
+            `<code>${escapeHtml(target)}</code>`,
+            ...(href ? [`Click to open the folder.`] : []),
+          ].join("<br>"),
+          ...(href ? { href, target: "self" } : {}),
+          type: "error",
+        }, "notify")
+      }
+      const blocked = new Error(message)
+      blocked.path = target
+      blocked.cause = error
+      throw blocked
     }
+    for (const target of repaired) {
+      console.log(`[cert] replaced pip's vendored CA bundle: ${target}`)
+    }
+    return repaired
   }
   build (params) {
     if (params.message) {

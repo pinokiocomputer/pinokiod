@@ -1,6 +1,6 @@
 <html>
 <head>
-<title>Pinokio Anywhere</title>
+<title>Pinokio Remote</title>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
 <% if (locals.anywhere_host) { %>
@@ -132,8 +132,8 @@ document.addEventListener('DOMContentLoaded', function() {
   <section class='task-shell anywhere-shell'>
     <header class='task-shell-header'>
       <div class='task-shell-header-main'>
-        <h1 class='task-title'>Pinokio Anywhere</h1>
-        <p class='task-description'>Open this Pinokio and its running apps from your phone or another computer, anywhere, over a private encrypted network.</p>
+        <h1 class='task-title'>Remote</h1>
+        <p class='task-description'>Access this Pinokio and its running apps from another computer, phone, or tablet over a private encrypted network.</p>
       </div>
       <div class='task-header-actions'>
         <div class='anywhere-switch' id='anywhere-switch' data-on='false'>
@@ -146,8 +146,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
         <div class='anywhere-state' data-state='off'>
           <div class='anywhere-card'>
-            <h2>Pinokio Anywhere is off</h2>
-            <p>Turn it on to reach this computer from your phone. Nothing is exposed to the public internet: only devices signed in to your own Tailscale account can connect.</p>
+            <h2>Remote access is off</h2>
+            <p>Turn it on to access this Pinokio from another device. Nothing is exposed to the public internet: only devices signed in to your own Tailscale account can connect.</p>
             <p><button class='anywhere-btn' data-action='start'><i class="fa-solid fa-power-off"></i> Turn on</button></p>
           </div>
         </div>
@@ -162,7 +162,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class='anywhere-state' data-state='login'>
           <div class='anywhere-card'>
             <h2>Sign in in your browser</h2>
-            <p>Pinokio Anywhere uses <b>Tailscale</b>, a free private network. Sign in with a <b>personal</b> Google, Apple, GitHub or Microsoft account. You will use the same account on your phone.</p>
+            <p>Remote access uses <b>Tailscale</b>, a free private network. Sign in with a <b>personal</b> Google, Apple, GitHub or Microsoft account. Use the same account on every device you want to connect.</p>
             <p><a class='anywhere-btn' id='anywhere-login-link' href='#' target='_blank' rel='noopener'><i class="fa-solid fa-arrow-up-right-from-square"></i> Sign in with Tailscale</a></p>
             <p class='anywhere-muted'>Waiting for you to finish signing in… <span id='anywhere-login-url' class='anywhere-muted'></span></p>
           </div>
@@ -179,7 +179,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class='anywhere-state' data-state='https'>
           <div class='anywhere-card'>
             <h2>One more click: enable HTTPS</h2>
-            <p id='anywhere-approval-text'>Tailscale needs your permission once to issue HTTPS certificates for your network. Apps need HTTPS for things like camera and microphone access on your phone.</p>
+            <p id='anywhere-approval-text'>Tailscale needs your permission once to issue HTTPS certificates for your network. Apps need HTTPS for things like camera and microphone access in your browser.</p>
             <p><a class='anywhere-btn' id='anywhere-approval-link' href='#' target='_blank' rel='noopener'><i class="fa-solid fa-lock"></i> Enable HTTPS</a>
                <a class='anywhere-btn secondary' href='https://login.tailscale.com/admin/dns' target='_blank' rel='noopener'>Open DNS settings</a></p>
             <p class='anywhere-muted'>Waiting for HTTPS to be enabled… (in the admin console: DNS → HTTPS Certificates → Enable)</p>
@@ -197,19 +197,20 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class='anywhere-state' data-state='ready'>
           <div class='anywhere-grid'>
             <div class='anywhere-card'>
-              <h2>Connect your phone</h2>
+              <h2>Connect another device</h2>
               <div class='anywhere-qr'>
                 <img id='anywhere-qr' alt='QR code to connect' src=''>
                 <div class='anywhere-address'><a id='anywhere-address' href='#' target='_blank' rel='noopener'></a></div>
                 <div class='anywhere-muted'>signed in as <b id='anywhere-account'></b></div>
-                <div class='anywhere-waiting' id='anywhere-waiting'><i class="fa-solid fa-circle-notch fa-spin"></i> waiting for a phone to join…</div>
+                <div class='anywhere-waiting' id='anywhere-waiting'><i class="fa-solid fa-circle-notch fa-spin"></i> Waiting for another device to join…</div>
               </div>
               <h3>Steps</h3>
               <ol class='anywhere-steps'>
-                <li>Install the <b>Tailscale</b> app on your phone (App Store / Play Store).</li>
+                <li>Install <b>Tailscale</b> on the computer, phone, or tablet you want to connect from.</li>
                 <li>Sign in with <b class='anywhere-account-inline'></b> and turn the connection on.</li>
-                <li>Scan the QR code, or open the address above in your phone's browser. Use <i>Add to Home Screen</i> for an app-like icon.</li>
+                <li>On that device, scan the QR code or open the address above in a browser.</li>
               </ol>
+              <p class='anywhere-muted'>Bookmark the address for quick access. On a phone or tablet, you can also use <i>Add to Home Screen</i>.</p>
             </div>
             <div>
               <div class='anywhere-card'>
@@ -326,12 +327,13 @@ document.addEventListener('DOMContentLoaded', function() {
       document.getElementById('anywhere-account').textContent = email
       for (const el of document.querySelectorAll('.anywhere-account-inline')) el.textContent = email
       const waiting = document.getElementById('anywhere-waiting')
-      if (current.mobilePeerPresent) {
+      const peers = Array.isArray(current.peers) ? current.peers : []
+      if (peers.length > 0) {
         waiting.classList.add('joined')
-        waiting.innerHTML = `<i class="fa-solid fa-check"></i> phone ${current.mobilePeerOnline ? 'connected' : 'joined (currently offline)'}`
+        waiting.innerHTML = `<i class="fa-solid fa-check"></i> ${peers.some((peer) => peer.online) ? 'Another device is online' : 'No other devices are online'}`
       } else {
         waiting.classList.remove('joined')
-        waiting.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> waiting for a phone to join…`
+        waiting.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> Waiting for another device to join…`
       }
       const apps = Array.isArray(current.apps) ? current.apps : []
       document.getElementById('anywhere-apps').innerHTML = apps.length === 0
@@ -346,9 +348,8 @@ document.addEventListener('DOMContentLoaded', function() {
           </div>`).join('')
       const serve = Array.isArray(current.serve) ? current.serve : []
       document.getElementById('anywhere-ports').innerHTML = serve.length === 0 ? '—' : serve.map((entry) => `${esc(entry.name || (entry.port === 443 ? 'Pinokio' : ''))} <a class='remote' href='${esc(entry.url)}' target='_blank' rel='noopener'>${esc(entry.url)}</a> → ${esc(entry.target)}`).join('<br>')
-      const peers = Array.isArray(current.peers) ? current.peers : []
       document.getElementById('anywhere-peers').innerHTML = peers.length === 0
-        ? `<p class='anywhere-muted'>No other devices yet. Sign in to Tailscale on your phone with the same account.</p>`
+        ? `<p class='anywhere-muted'>No other devices yet. Sign in to Tailscale on another device with the same account.</p>`
         : peers.map((peer) => `
           <div class='anywhere-row'>
             <span class='anywhere-dot ${peer.online ? 'online' : ''}'></span>
@@ -368,7 +369,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const poll = async () => {
     try {
       const response = await fetch('/anywhere/status', { cache: 'no-store' })
-      if (!response.ok) throw new Error(`Could not refresh Anywhere status (${response.status})`)
+      if (!response.ok) throw new Error(`Could not refresh Remote status (${response.status})`)
       render(await response.json())
     } catch (e) {
       render(Object.assign({}, current, { phase: 'error', error: e.message }))
@@ -405,7 +406,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (action === 'logout') {
         Swal.fire({
           title: 'Sign out of Tailscale?',
-          text: 'Your phone will no longer be able to reach this Pinokio until you sign in again.',
+          text: 'Your other devices will no longer be able to reach this Pinokio until you sign in again.',
           showCancelButton: true,
           confirmButtonText: 'Sign out'
         }).then((result) => { if (result.isConfirmed) act('logout') })

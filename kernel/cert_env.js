@@ -86,21 +86,41 @@ async function repairPipVendoredBundle(prefix, bundleFile, platform = process.pl
   const repaired = []
   for (const target of await pipVendoredBundles(prefix, platform)) {
     const stat = await fs.promises.stat(target).catch(() => null)
-    if (!stat || !stat.isFile()) continue
-    if (stat.size === managed.length) {
+    if (stat && !stat.isFile()) continue
+    if (!stat) {
+      // No pip here: nothing to do. pip present but its bundle gone (the user deleted a file
+      // Pinokio could not replace): write a fresh one, or pip fails on every network call.
+      const certifiDir = await fs.promises.stat(path.dirname(target)).catch(() => null)
+      if (!certifiDir || !certifiDir.isDirectory()) continue
+    } else if (stat.size === managed.length) {
       const current = await fs.promises.readFile(target).catch(() => null)
       if (current && current.equals(managed)) continue
     }
     const temporary = path.join(path.dirname(target), `.cacert-${randomUUID()}.tmp`)
     try {
-      await fs.promises.writeFile(temporary, managed, { mode: stat.mode & 0o777 })
+      await fs.promises.writeFile(temporary, managed, { mode: stat ? stat.mode & 0o777 : 0o644 })
       await fs.promises.rename(temporary, target)
       repaired.push(target)
+    } catch (error) {
+      // The caller decides what a failed replacement means; it needs to know which file.
+      error.target = target
+      error.prefix = prefix
+      throw error
     } finally {
-      await fs.promises.rm(temporary, { force: true })
+      await fs.promises.rm(temporary, { force: true }).catch(() => {})
     }
   }
   return repaired
+}
+
+// An in-app link to a folder under the Pinokio home: the app file explorer for anything under
+// api/, the home directory listing for everything else. Both are served by the daemon, so the
+// link works from any client, including a browser on another machine.
+function explorerHref(homedir, dir) {
+  const relative = path.relative(path.resolve(homedir), path.resolve(dir))
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return null
+  const segments = relative.split(path.sep).map(encodeURIComponent)
+  return segments[0] === 'api' ? `/${segments.join('/')}` : `/files/${segments.join('/')}`
 }
 
 module.exports = {
@@ -108,4 +128,5 @@ module.exports = {
   applyManagedCertEnv,
   pipVendoredBundles,
   repairPipVendoredBundle,
+  explorerHref,
 }

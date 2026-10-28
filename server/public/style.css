@@ -1598,6 +1598,11 @@ body.dark .main-sidebar .main-sidebar-status-badge[data-state="on"] {
   -webkit-mask: url('/pinokio-mark.svg') center / 14px 14px no-repeat;
   mask: url('/pinokio-mark.svg') center / 14px 14px no-repeat;
 }
+.main-sidebar .remote-control-icon {
+  background: currentColor;
+  -webkit-mask: url('/remote-control.svg') center / contain no-repeat;
+  mask: url('/remote-control.svg') center / contain no-repeat;
+}
 @media only screen and (min-width: 601px) {
   body.main-sidebar-page {
     display: flex;

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <defs>
+    <mask id="cursor-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40">
+      <rect width="40" height="40" fill="white"/>
+      <path d="M23 17V35L28 30L32 38L36 36L32 28L39 27Z" fill="black" stroke="black" stroke-width="3" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g mask="url(#cursor-gap)">
+    <path fill-rule="evenodd" d="M5 5H33A3 3 0 0 1 36 8V26A3 3 0 0 1 33 29H5A3 3 0 0 1 2 26V8A3 3 0 0 1 5 5ZM6 9V25H32V9Z"/>
+    <path d="M17 29H22V34H29V38H10V34H17Z"/>
+  </g>
+  <path d="M23 17V35L28 30L32 38L36 36L32 28L39 27Z"/>
+</svg>
