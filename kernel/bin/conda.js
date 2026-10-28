@@ -273,6 +273,11 @@ report_errors: false`)
       await caddy.stop()
     }
 
+    if (this.kernel.anywhere) {
+      ondata({ raw: `stopping Pinokio Anywhere before replacing Miniforge...\r\n` })
+      await this.kernel.anywhere.stop()
+    }
+
     legacy_path_exists = await this.kernel.exists(`bin/${LEGACY_CONDA_ROOT_DIR}`)
     if (legacy_path_exists) {
       console.log("Removing legacy install path...", legacy_path)

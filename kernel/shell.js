@@ -23,6 +23,7 @@ const ShellStateSync = require('./shell_state_sync')
 const ShellRunTemplate = require('./api/shell_run_template')
 const { PYTHON_INSTALL_SPEC, PIP_WHEEL, PIP_SEED_SCRIPT } = require('./bin/conda-pins')
 const CondaRuntimeGuard = require('./shell_conda_runtime_guard')
+const { managedCertPaths, applyManagedCertEnv, repairPipVendoredBundle } = require('./cert_env')
 const home = os.homedir()
 const WINDOWS_CMD_CONDA_COMMAND_PATTERN = /(?:^|[&|()]\s*)@?\s*(?:call\s+)?(?:"[^"]*[\\/]conda(?:\.bat|\.exe)?"|(?:[a-z]:)?[^&|()\s"]*[\\/]conda(?:\.bat|\.exe)?|conda(?:\.bat|\.exe)?)\s+/i
 
@@ -307,15 +308,14 @@ class Shell {
     setDefaultEnvValue(this.env, "HF_HUB_DISABLE_UPDATE_CHECK", "1")
     setDefaultEnvValue(this.env, "HF_TOKEN_PATH", this.kernel.envs?.HF_TOKEN_PATH || path.resolve(this.kernel.homedir, "cache", "HF_AUTH", "token"))
 
-    if (this.platform === "win32") {
-      const managedSslDir = path.resolve(this.kernel.homedir, "bin", "miniforge", "Library", "ssl")
-      const managedCertFile = path.resolve(managedSslDir, "cacert.pem")
-      const managedCertFileExists = await fs.promises.access(managedCertFile).then(() => true).catch(() => false)
-      if (managedCertFileExists) {
-        setDefaultEnvValue(this.env, "SSL_CERT_FILE", managedCertFile)
-        setDefaultEnvValue(this.env, "SSL_CERT_DIR", managedSslDir)
-      }
+    // Point every app's Python HTTPS trust (httpx, requests, pip, the ssl module) at the
+    // managed CA bundle instead of the certifi copy frozen inside each environment.
+    const managedCert = managedCertPaths(this.kernel.homedir, this.platform)
+    if (await fs.promises.access(managedCert.file).then(() => true).catch(() => false)) {
+      applyManagedCertEnv(this.env, { ...managedCert, platform: this.platform })
+    }
 
+    if (this.platform === "win32") {
       // Hugging Face file symlinks regularly fail on non-admin Windows setups.
       // Default to no-symlink cache mode unless the user/app explicitly overrides it.
       setDefaultEnvValue(this.env, "HF_HUB_DISABLE_SYMLINKS", "1")
@@ -945,6 +945,22 @@ class Shell {
   exists(abspath) {
     return new Promise(r=>fs.access(abspath, fs.constants.F_OK, e => r(!e)))
   }
+  // pip ignores the certificate environment for the certifi copy it carries, so an existing
+  // environment's pip is brought in line by replacing that one file with the managed bundle.
+  // Runs for the environment being activated only; a match costs one file read.
+  async repairPipCertBundle(prefix) {
+    try {
+      const managedCert = managedCertPaths(this.kernel.homedir, this.platform)
+      const repaired = await repairPipVendoredBundle(prefix, managedCert.file, this.platform)
+      for (const target of repaired) {
+        console.log(`[cert] replaced pip's vendored CA bundle: ${target}`)
+      }
+      return repaired
+    } catch (error) {
+      console.log(`[cert] pip CA bundle repair skipped for ${prefix}: ${error.message}`)
+      return []
+    }
+  }
   build (params) {
     if (params.message) {
       if (typeof params.message === "string") {
@@ -1125,6 +1141,7 @@ class Shell {
         : this.quoteArgForShell(env_path)
       let env_exists = await this.exists(env_path)
       if (env_exists) {
+        await this.repairPipCertBundle(env_path)
         conda_activation = [
           conda_hook,
 //          timeout,
@@ -1165,6 +1182,7 @@ class Shell {
         let env_path = path.resolve(envs_path, conda_name)
         let env_exists = await this.exists(env_path)
         if (env_exists) {
+          await this.repairPipCertBundle(env_path)
           conda_activation = [
             conda_hook,
 //            timeout,
@@ -1366,6 +1384,7 @@ class Shell {
         let deactivate_path = (windowsBashVenv ? "deactivate" : (this.platform === 'win32' ? path.resolve(env_path, "Scripts", "deactivate") : "deactivate"))
         let env_exists = await this.exists(env_path)
         if (env_exists) {
+          await this.repairPipCertBundle(env_path)
           if (use_uv) {
             venv_activation = [
 //              `python -m venv --upgrade ${env_path}`,

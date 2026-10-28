@@ -3,7 +3,7 @@ const path = require('path')
 const { resolveAsarPath } = require('../util')
 const PIP_WHEEL = require('../../system/pip_seed.json')
 
-const CONDA_PIN_VERSION = "26.5.3"
+const CONDA_PIN_VERSION = "26.7.0"
 // Conda 26.9.4 has no Python 3.10 builds. Apply its CA-bundle requirements
 // explicitly while retaining the managed Python version required by apps.
 const TLS_PACKAGE_MINIMUMS = {

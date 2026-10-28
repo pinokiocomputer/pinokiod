@@ -164,6 +164,7 @@ const menu = [
     { text: 'Start (low VRAM)', href: 'start.js', params: { lowvram: true } },
   ] },
   { text: 'Web UI', icon: 'fa-solid fa-rocket', href: 'http://127.0.0.1:7860' },
+  { text: '<div><strong>Tunnel</strong>\n<div>Start first, then run again.</div></div>', href: 'tunnel.js' },
   { text: 'Edit start', href: 'start.js?fs=view' },
   { text: 'View source', href: 'start.js?mode=source' },
   { text: 'Models', href: 'models?fs=true' },
@@ -178,6 +179,7 @@ test('launch returns the flattened launchable menu when there is no default', as
     { text: 'Start', icon: '', href: 'start.js' },
     { text: 'Start (low VRAM)', icon: '', href: 'start.js?lowvram=true' },
     { text: 'Web UI', icon: 'fa-solid fa-rocket', href: 'http://127.0.0.1:7860' },
+    { text: 'Tunnel Start first, then run again.', icon: '', href: 'tunnel.js' },
   ] } })
   assert.deepEqual(h.calls.process, [])
 })

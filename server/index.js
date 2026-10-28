@@ -1049,7 +1049,8 @@ class Server {
     const dnsName = anywhere && typeof anywhere.dnsNameFrom === "function" ? anywhere.dnsNameFrom(anywhere.lastStatus) : null
     return !!dnsName && parsed.protocol === "https:" && host === dnsName.toLowerCase()
   }
-  // the app's menu as launch targets: scripts and web addresses, never interface links
+  // the app's menu as launch targets: scripts and web addresses, never interface links;
+  // text is plain: a launcher may write HTML, which the desktop renders and the phone does not
   async anywhereMenu(api, repoPath) {
     const items = []
     for (const { item, target } of await launcherMenuTargets(api, repoPath)) {
@@ -1057,7 +1058,7 @@ class Server {
       if (!web && !/\.(js|json)$/i.test(target.uri)) continue
       if (isInterfaceLink(target.input)) continue
       items.push({
-        text: item.text || "",
+        text: String(item.text || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
         icon: item.icon || "",
         href: target.href,
         default: !!item.default,
