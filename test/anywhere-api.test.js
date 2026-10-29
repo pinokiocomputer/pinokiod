@@ -13,7 +13,7 @@ const readyAnywhere = () => {
   anywhere.config = { enabled: true }
   anywhere.lastStatus = { Self: { DNSName: 'pinokio.tail1.ts.net.' } }
   anywhere.lastServe = buildServeConfig({ dnsName: 'pinokio.tail1.ts.net', targets: [{ listen: 43000, target: 7860 }] })
-  anywhere.snapshot = async () => ({ phase: 'ready', dnsName: 'pinokio.tail1.ts.net', serve: describeServeConfig(anywhere.lastServe) })
+  anywhere.snapshot = async () => ({ phase: 'ready', machineName: 'OS-HOST', system: { platform: 'linux', arch: 'x64', cpu: 'Test CPU', gpu: 'Test GPU', ram: 64, vram: 24 }, dnsName: 'pinokio.tail1.ts.net', serve: describeServeConfig(anywhere.lastServe) })
   return anywhere
 }
 
@@ -36,10 +36,14 @@ test('status carries app ids and complete remote addresses, and no installed cou
   ]) {
     readyUrl = url
     const status = await Server.prototype.composeAnywhereStatus.call(fake, {})
+    assert.equal(status.machineName, 'OS-HOST')
+    assert.equal(status.system.gpu, 'Test GPU')
     assert.equal(status.installed, undefined)
     assert.deepEqual(status.apps.map((a) => [a.id, a.state, a.remote]), [['comfy', 'ready', expected], ['forge', 'starting', null], ['unrouted', 'publishing', null]])
   }
   const light = await Server.prototype.composeAnywhereStatus.call(fake, { light: true })
+  assert.equal(light.machineName, 'OS-HOST')
+  assert.equal(light.system.ram, 64)
   assert.equal(light.apps, undefined, 'the light status is unchanged')
 })
 

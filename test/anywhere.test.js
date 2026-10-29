@@ -14,6 +14,37 @@ const { spawn } = require('node:child_process')
 const { once, EventEmitter } = require('node:events')
 const Setup = require('../kernel/bin/setup')
 
+test('status reports os.hostname and cached system specs on every platform without spawning commands', async () => {
+  const source = fs.readFileSync(require.resolve('../kernel/anywhere'), 'utf8')
+  const baseRequire = require('node:module').createRequire(require.resolve('../kernel/anywhere'))
+  for (const platform of ['darwin', 'win32', 'linux']) {
+    const context = { module: { exports: {} }, process, console, require(name) {
+      if (name === 'os') return { hostname: () => 'OS-HOST', arch: () => 'x64' }
+      if (name === 'child_process') return { execFile() { assert.fail('metadata must not spawn commands') } }
+      return baseRequire(name)
+    } }
+    vm.runInNewContext(source, context)
+    const kernel = { platform, sysinfo: {
+      osInfo: { distro: 'Test OS' }, cpu: { brand: 'Test CPU' },
+      gpu_model: 'Test GPU', ram: 64, vram: 24,
+    } }
+    const anywhere = new context.module.exports(kernel)
+    anywhere.loadConfig = async () => { anywhere.config = { enabled: false, hostname: 'pinokio' } }
+    for (const installed of [false, true]) {
+      anywhere.installed = async () => installed
+      const status = await anywhere.snapshot()
+      assert.equal(status.machineName, 'OS-HOST')
+      assert.deepEqual(JSON.parse(JSON.stringify(status.system)), {
+        platform, arch: 'x64', os: 'Test OS', cpu: 'Test CPU', gpu: 'Test GPU', ram: 64, vram: 24,
+      })
+      assert.equal(status.phase, installed ? 'off' : 'setup')
+      assert.equal(anywhere.config.hostname, 'pinokio')
+    }
+    delete kernel.sysinfo
+    assert.deepEqual(JSON.parse(JSON.stringify((await anywhere.snapshot()).system)), { platform, arch: 'x64' }, 'startup before system info is ready')
+  }
+})
+
 test('serve config maps pinokiod to 443 and each app to its stable remote port', () => {
   const config = buildServeConfig({
     dnsName: 'pinokio.tail1234.ts.net.',

@@ -671,9 +671,21 @@ class Anywhere {
     await this.loadConfig()
     const installed = await this.installed()
     const enabled = !!this.config.enabled
+    const info = this.kernel.sysinfo || {}
     const base = {
       installed,
       enabled,
+      // Display metadata only; the existing Tailscale identity/address stays intact.
+      machineName: os.hostname(),
+      system: {
+        platform: this.platform,
+        arch: this.kernel.arch || os.arch(),
+        os: info.osInfo?.distro,
+        cpu: info.cpu?.brand,
+        gpu: info.gpu_model,
+        ram: info.ram,
+        vram: info.vram,
+      },
       error: this.error,
       serveError: this.lastServeError,
     }
