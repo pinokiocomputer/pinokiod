@@ -49,6 +49,14 @@ body.dark .anywhere-card { border-color: rgba(255,255,255,0.1); background: rgba
 }
 body.dark .anywhere-address { background: rgba(255,255,255,0.08); }
 .anywhere-address a { color: inherit; text-decoration: none; }
+.anywhere-copy { min-height: 44px; }
+.anywhere-copy:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.anywhere-copy-manual { width: 100%; min-width: 0; }
+.anywhere-copy-manual input {
+  box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px;
+  font-size: 16px; color: inherit; background: transparent; border: 1px solid currentColor;
+  border-radius: 8px; user-select: text; -webkit-user-select: text;
+}
 .anywhere-btn {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 10px 16px; border-radius: 8px; border: none; cursor: pointer;
@@ -201,6 +209,11 @@ document.addEventListener('DOMContentLoaded', function() {
               <div class='anywhere-qr'>
                 <img id='anywhere-qr' alt='QR code to connect' src=''>
                 <div class='anywhere-address'><a id='anywhere-address' href='#' target='_blank' rel='noopener'></a></div>
+                <button type='button' class='anywhere-btn secondary anywhere-copy' id='anywhere-copy' disabled><i class='fa-regular fa-copy' aria-hidden='true'></i> Copy URL</button>
+                <div id='anywhere-copy-status' class='anywhere-muted' role='status' aria-live='polite'></div>
+                <div id='anywhere-copy-manual' class='anywhere-copy-manual' hidden>
+                  <input id='anywhere-copy-value' type='text' readonly aria-label='Remote URL' aria-describedby='anywhere-copy-status'>
+                </div>
                 <div class='anywhere-muted'>signed in as <b id='anywhere-account'></b></div>
                 <div class='anywhere-waiting' id='anywhere-waiting'><i class="fa-solid fa-circle-notch fa-spin"></i> Waiting for another device to join…</div>
               </div>
@@ -254,8 +267,54 @@ document.addEventListener('DOMContentLoaded', function() {
   const switchEl = document.getElementById('anywhere-switch')
   const switchLabel = document.getElementById('anywhere-switch-label')
   const agent = document.body.getAttribute('data-agent')
+  const copyButton = document.getElementById('anywhere-copy')
+  const copyStatus = document.getElementById('anywhere-copy-status')
+  const copyManual = document.getElementById('anywhere-copy-manual')
+  const copyValue = document.getElementById('anywhere-copy-value')
   let current = <%- JSON.stringify(status || {}).replace(/</g, '\\u003c') %>
   let busy = false
+  let copying = false
+
+  copyButton.addEventListener('click', async () => {
+    const url = current.address
+    if (copying || current.phase !== 'ready' || !url) return
+    const previousFocus = document.activeElement
+    copying = true
+    copyButton.disabled = true
+    copyStatus.textContent = 'Copying…'
+    const stillCurrent = () => current.phase === 'ready' && current.address === url
+    let copied = false
+    try {
+      // Call directly from the click: Safari requires a user gesture.
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(url)
+        copied = true
+      }
+    } catch (_) { /* Try selection-based copying when clipboard access is denied. */ }
+    if (stillCurrent()) {
+      if (!copied) {
+        copyValue.value = url
+        copyManual.hidden = false
+        copyStatus.textContent = 'Automatic copy is unavailable. Touch and hold the URL to copy it, or press Ctrl+C / ⌘C.'
+        try {
+          copyValue.focus({ preventScroll: true })
+          copyValue.select()
+          copyValue.setSelectionRange(0, url.length)
+          copied = document.execCommand('copy') === true
+        } catch (_) { /* Leave the visible URL available for manual copying. */ }
+      }
+      if (copied) {
+        copyManual.hidden = true
+        copyStatus.textContent = 'URL copied.'
+      }
+    }
+    copying = false
+    copyButton.disabled = current.phase !== 'ready' || !current.address
+    if (copied && stillCurrent() && previousFocus &&
+        (document.activeElement === copyValue || document.activeElement === document.body)) {
+      previousFocus.focus({ preventScroll: true })
+    }
+  })
 
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const openExternal = (href) => {
@@ -292,7 +351,12 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   const render = (status) => {
+    if (current.address !== (status || {}).address || current.phase !== (status || {}).phase) {
+      copyManual.hidden = true
+      copyStatus.textContent = ''
+    }
     current = status || {}
+    copyButton.disabled = copying || current.phase !== 'ready' || !current.address
     const phase = current.phase && current.phase !== 'setup' ? current.phase : 'starting'
     const on = !!current.enabled && phase !== 'off' && phase !== 'setup'
     switchEl.dataset.on = on ? 'true' : 'false'
