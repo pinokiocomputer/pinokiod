@@ -253,12 +253,17 @@ class Huggingface {
       if (this.kernel.envs && result.env.HF_TOKEN_PATH === this.defaultTokenPath()) {
         this.kernel.envs.HF_TOKEN_PATH = result.env.HF_TOKEN_PATH
       }
-      return true
+      return options.details === true ? { connected: true, invalid: false } : true
     } catch (error) {
-      if (this.kernel.envs && error.tokenPath === this.defaultTokenPath()) {
+      // Match the pinned hf CLI's authentication errors, not arbitrary command failures.
+      const invalid = !error.killed && (
+        (error.code === 1 && /^Error: (?:Invalid user token\.[^\r\n]*|Not logged in)\r?$/m.test(stripAnsi(error.stderr))) ||
+        (typeof error.path === "string" && error.path === error.tokenPath && ["EISDIR", "ENOTDIR", "ENOTEMPTY"].includes(error.code))
+      )
+      if (invalid && this.kernel.envs && error.tokenPath === this.defaultTokenPath()) {
         this.kernel.envs.HF_TOKEN_PATH = this.kernel.path("cache", "HF_AUTH", "anonymous")
       }
-      return false
+      return options.details === true ? { connected: false, invalid } : false
     }
   }
   async profile() {

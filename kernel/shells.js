@@ -47,8 +47,8 @@ class Shells {
   }
 */
   async init() {
-    const hfDisconnected = !this.kernel.envs?.HF_TOKEN_PATH &&
-      !(await this.kernel.connect.connected("huggingface", { timeout: 5000 }))
+    const hfInvalid = !this.kernel.envs?.HF_TOKEN_PATH &&
+      (await this.kernel.connect.connected("huggingface", { timeout: 5000, details: true }))?.invalid === true
 
     // iterate through all the envs
     let sh = new Shell(this.kernel)
@@ -61,7 +61,7 @@ class Shells {
     await sh.init_env({
       env: this.kernel.bin.envs({}),
     })
-    if (hfDisconnected && sh.env.HF_TOKEN_PATH === this.kernel.path("cache", "HF_AUTH", "token")) {
+    if (hfInvalid && sh.env.HF_TOKEN_PATH === this.kernel.path("cache", "HF_AUTH", "token")) {
       sh.env.HF_TOKEN_PATH = this.kernel.path("cache", "HF_AUTH", "anonymous")
     }
 
