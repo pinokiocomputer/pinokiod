@@ -1,6 +1,6 @@
 const fs = require('fs')
 const path = require('path')
-const { randomUUID } = require('crypto')
+const { randomUUID, createHash } = require('crypto')
 
 // The managed CA bundle: the conda-forge ca-certificates package inside Miniforge.
 // Every app's Python HTTPS traffic is pointed at this one file so a revoked root is
@@ -83,25 +83,39 @@ async function readManagedBundle(file) {
 async function repairPipVendoredBundle(prefix, bundleFile, platform = process.platform) {
   const managed = await readManagedBundle(bundleFile).catch(() => null)
   if (!managed) return []
+  const sha256 = data => createHash('sha256').update(data).digest('hex')
   const repaired = []
   for (const target of await pipVendoredBundles(prefix, platform)) {
     const stat = await fs.promises.stat(target).catch(() => null)
     if (stat && !stat.isFile()) continue
+    const current = stat ? await fs.promises.readFile(target).catch(() => null) : null
     if (!stat) {
       // No pip here: nothing to do. pip present but its bundle gone (the user deleted a file
       // Pinokio could not replace): write a fresh one, or pip fails on every network call.
       const certifiDir = await fs.promises.stat(path.dirname(target)).catch(() => null)
       if (!certifiDir || !certifiDir.isDirectory()) continue
-    } else if (stat.size === managed.length) {
-      const current = await fs.promises.readFile(target).catch(() => null)
-      if (current && current.equals(managed)) continue
+    } else if (current && current.equals(managed)) {
+      console.log(`[cert] pip's vendored CA bundle already current: ${target}`, JSON.stringify({
+        timestamp: new Date().toISOString(), size_bytes: current.length, sha256: sha256(current),
+      }))
+      continue
     }
     const temporary = path.join(path.dirname(target), `.cacert-${randomUUID()}.tmp`)
     try {
       await fs.promises.writeFile(temporary, managed, { mode: stat ? stat.mode & 0o777 : 0o644 })
       await fs.promises.rename(temporary, target)
+      console.log(`[cert] replaced pip's vendored CA bundle: ${target}`, JSON.stringify({
+        timestamp: new Date().toISOString(),
+        before_size_bytes: current ? current.length : stat ? stat.size : null,
+        after_size_bytes: managed.length,
+        before_sha256: current ? sha256(current) : null,
+        after_sha256: sha256(managed),
+      }))
       repaired.push(target)
     } catch (error) {
+      console.log(`[cert] could not replace pip's vendored CA bundle: ${target}`, JSON.stringify({
+        timestamp: new Date().toISOString(), error: error.message,
+      }))
       // The caller decides what a failed replacement means; it needs to know which file.
       error.target = target
       error.prefix = prefix

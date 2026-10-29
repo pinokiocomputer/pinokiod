@@ -1,4 +1,5 @@
 const child_process = require('child_process')
+const Environment = require('../../environment')
 module.exports = async (req, ondata, kernel) => {
   /*
     req := {
@@ -50,6 +51,7 @@ module.exports = async (req, ondata, kernel) => {
       req.params.cwd = req.params.path
     }
     req.params.env = Object.assign({}, kernel.envs, req.params.env)
+    Environment.applyHfTokenPath(req.params.env, kernel)
     console.log("env", JSON.stringify(req.params.env, null, 2))
     ondata({ raw: `██ Exec: ${req.params.message}\r\n` })
     let response = await new Promise((resolve, reject) => {

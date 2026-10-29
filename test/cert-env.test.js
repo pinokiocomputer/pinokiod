@@ -310,6 +310,62 @@ test('Shell.activate stops the step when the pip bundle cannot be replaced', { s
   await fs.chmod(certifiDir, 0o700)
 })
 
+test('init_folders never turns a certificate file path into a directory', async t => {
+  const Environment = require('../kernel/environment')
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cert-env-folders-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }).catch(() => {}))
+  const app = path.join(root, 'api', 'demo.git')
+  await fs.mkdir(app, { recursive: true })
+  const lines = [
+    `SSL_CERT_FILE=${path.join(root, 'custom', 'ssl.pem')}`,
+    `REQUESTS_CA_BUNDLE=${path.join(root, 'custom', 'requests.pem')}`,
+    `CURL_CA_BUNDLE=${path.join(root, 'custom', 'curl.pem')}`,
+    `PIP_CERT=${path.join(root, 'custom', 'pip.pem')}`,
+    `HF_HOME=${path.join(root, 'custom', 'hf')}`,
+  ]
+  await fs.writeFile(path.join(app, 'ENVIRONMENT'), lines.join('\n') + '\n')
+
+  await Environment.init_folders(app, createKernel(root))
+
+  for (const name of ['ssl.pem', 'requests.pem', 'curl.pem', 'pip.pem']) {
+    assert.equal(await fs.stat(path.join(root, 'custom', name)).catch(() => null), null, `${name} must not be created as a folder`)
+  }
+  assert.ok((await fs.stat(path.join(root, 'custom', 'hf'))).isDirectory(), 'ordinary path values are still created as folders')
+})
+
+test('init_folders handles Windows certificate key casing without changing POSIX key semantics', async t => {
+  const Environment = require('../kernel/environment')
+  for (const platform of ['win32', 'linux']) {
+    for (const casing of ['upper', 'lower', 'mixed']) {
+      await t.test(`${platform} ${casing}`, async t => {
+        const root = await tempRoot(t, 'cert-env-case-')
+        const app = path.join(root, 'api', 'demo.git')
+        await fs.mkdir(app, { recursive: true })
+        const keys = ['SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'PIP_CERT']
+        const lines = keys.map((key, index) => {
+          if (casing === 'lower') key = key.toLowerCase()
+          if (casing === 'mixed') key = key[0] + key.slice(1).toLowerCase()
+          return `${key}=${path.join(root, 'custom', `${index}.pem`)}`
+        })
+        lines.push(`HF_HOME=${path.join(root, 'custom', 'hf')}`)
+        await fs.writeFile(path.join(app, 'ENVIRONMENT'), lines.join('\n') + '\n')
+        const kernel = createKernel(root)
+        kernel.platform = platform
+        await Environment.init_folders(app, kernel)
+        for (let index = 0; index < keys.length; index++) {
+          const stat = await fs.stat(path.join(root, 'custom', `${index}.pem`)).catch(() => null)
+          if (platform === 'win32' || casing === 'upper') {
+            assert.equal(stat, null, 'recognized certificate files must not become folders')
+          } else {
+            assert.ok(stat.isDirectory(), 'nonstandard POSIX keys retain ordinary folder handling')
+          }
+        }
+        assert.ok((await fs.stat(path.join(root, 'custom', 'hf'))).isDirectory())
+      })
+    }
+  }
+})
+
 function escapeForHtml(value) {
   return require('escape-html')(value)
 }

@@ -46,7 +46,6 @@ class Huggingface {
     let env
     if (context.parentPath) {
       env = await Environment.get2(context.parentPath, this.kernel)
-      if (env.HF_TOKEN_PATH === this.kernel.path("cache", "HF_AUTH", "anonymous")) env.HF_TOKEN_PATH = this.defaultTokenPath()
     } else {
       let systemEnv = {}
       try {
@@ -60,11 +59,8 @@ class Huggingface {
       env = Object.assign(env, context.env)
     }
     env = managedPythonEnv(env)
-    if (!env.HF_TOKEN_PATH) {
-      env.HF_TOKEN_PATH = this.defaultTokenPath()
-    } else if (!path.isAbsolute(env.HF_TOKEN_PATH)) {
-      env.HF_TOKEN_PATH = path.resolve(this.requestCwd(context), env.HF_TOKEN_PATH)
-    }
+    // Login and all auth operations use the same Pinokio-managed credential file.
+    Environment.applyHfTokenPath(env, this.kernel, { auth: true })
     if (!env.HF_HUB_DISABLE_UPDATE_CHECK) {
       env.HF_HUB_DISABLE_UPDATE_CHECK = "1"
     }

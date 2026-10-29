@@ -307,7 +307,6 @@ class Shell {
     }
     setDefaultEnvValue(this.env, "UV_HTTP_TIMEOUT", "60")
     setDefaultEnvValue(this.env, "HF_HUB_DISABLE_UPDATE_CHECK", "1")
-    setDefaultEnvValue(this.env, "HF_TOKEN_PATH", this.kernel.envs?.HF_TOKEN_PATH || path.resolve(this.kernel.homedir, "cache", "HF_AUTH", "token"))
 
     // Point every app's Python HTTPS trust (httpx, requests, pip, the ssl module) at the
     // managed CA bundle instead of the certifi copy frozen inside each environment.
@@ -350,6 +349,8 @@ class Shell {
         targetPath: params && params.path ? params.path : this.kernel.homedir,
       })
     }
+    // Apply last so config overrides and -env cannot disconnect apps from login.
+    Environment.applyHfTokenPath(this.env, this.kernel)
   }
   isCmdShell(shellName=this.shell) {
     const name = (shellName || '').toLowerCase()
@@ -978,9 +979,6 @@ class Shell {
       blocked.path = target
       blocked.cause = error
       throw blocked
-    }
-    for (const target of repaired) {
-      console.log(`[cert] replaced pip's vendored CA bundle: ${target}`)
     }
     return repaired
   }

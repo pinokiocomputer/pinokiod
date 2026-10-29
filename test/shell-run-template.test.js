@@ -280,10 +280,10 @@ test('Shell.init_env disables Hugging Face hub update checks by default without 
     }
   })
   assert.equal(overrideShell.env.HF_HUB_DISABLE_UPDATE_CHECK, '0')
-  assert.equal(overrideShell.env.HF_TOKEN_PATH, path.join(root, 'custom', 'hf-token'))
+  assert.equal(overrideShell.env.HF_TOKEN_PATH, path.join(root, 'cache', 'HF_AUTH', 'token'))
 })
 
-test('Shell.init_env preserves an app HF_HOME without changing the shared token default', async () => {
+test('Shell.init_env preserves app HF_HOME while ignoring app token paths', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-shell-hf-app-env-'))
   const appDir = path.join(root, 'api', 'demo')
   const scriptPath = path.join(appDir, 'start.js')
@@ -313,7 +313,7 @@ test('Shell.init_env preserves an app HF_HOME without changing the shared token 
   })
 
   assert.equal(overrideShell.env.HF_HOME, path.join(appDir, 'cache', 'huggingface'))
-  assert.equal(overrideShell.env.HF_TOKEN_PATH, path.join(appDir, 'auth', 'token'))
+  assert.equal(overrideShell.env.HF_TOKEN_PATH, path.join(root, 'cache', 'HF_AUTH', 'token'))
 })
 
 test('Shell.init_env keeps Windows Hugging Face symlink defaults scoped to win32', async () => {

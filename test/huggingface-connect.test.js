@@ -56,7 +56,7 @@ test('Hugging Face connect parses managed hf agent login instructions', () => {
   })
 })
 
-test('Hugging Face connect preserves configured HF paths and ignores ambient HF_TOKEN', async () => {
+test('Hugging Face connect preserves HF_HOME but uses managed credentials', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-hf-connect-'))
   await fs.writeFile(path.join(root, 'ENVIRONMENT'), 'HF_HOME=./custom/hf-home\nHF_TOKEN_PATH=./custom/hf-token\n')
   const oldToken = process.env.HF_TOKEN
@@ -66,7 +66,7 @@ test('Hugging Face connect preserves configured HF paths and ignores ambient HF_
     const env = await provider.authEnv()
 
     assert.equal(env.HF_HOME, path.join(root, 'custom', 'hf-home'))
-    assert.equal(env.HF_TOKEN_PATH, path.join(root, 'custom', 'hf-token'))
+    assert.equal(env.HF_TOKEN_PATH, path.join(root, 'cache', 'HF_AUTH', 'token'))
     assert.equal(env.HF_TOKEN, undefined)
     assert.equal(env.HF_HUB_DISABLE_UPDATE_CHECK, '1')
   } finally {
@@ -114,11 +114,11 @@ test('Hugging Face connect isolates its managed Python from external packages', 
   }
 })
 
-test('Hugging Face connect uses the app token path for its managed CLI', async () => {
+test('Hugging Face connect ignores app and command token paths in its managed CLI', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-hf-connect-app-env-'))
   const appDir = path.join(root, 'api', 'demo')
   const scriptPath = path.join(appDir, 'start.js')
-  const tokenPath = path.join(appDir, 'auth', 'token')
+  const tokenPath = path.join(root, 'cache', 'HF_AUTH', 'token')
   await fs.mkdir(appDir, { recursive: true })
   await fs.writeFile(scriptPath, '')
   await fs.writeFile(
@@ -148,10 +148,7 @@ test('Hugging Face connect uses the app token path for its managed CLI', async (
     assert.equal(env.HF_HOME, path.join(appDir, 'cache', 'huggingface'))
     assert.equal(env.HF_TOKEN_PATH, tokenPath)
     assert.equal(await fs.readFile(tokenPath, 'utf8'), 'hf_app_token')
-    await assert.rejects(
-      fs.access(path.join(root, 'cache', 'HF_AUTH', 'token')),
-      { code: 'ENOENT' }
-    )
+    await assert.rejects(fs.access(path.join(appDir, 'auth')), { code: 'ENOENT' })
 
     const commandTokenPath = path.join(appDir, 'command-auth', 'token')
     const commandContext = {
@@ -164,8 +161,9 @@ test('Hugging Face connect uses the app token path for its managed CLI', async (
       'require("node:fs").writeFileSync(process.env.HF_TOKEN_PATH, "hf_command_token")'
     ], {}, commandContext)
 
-    assert.equal(commandResult.env.HF_TOKEN_PATH, commandTokenPath)
-    assert.equal(await fs.readFile(commandTokenPath, 'utf8'), 'hf_command_token')
+    assert.equal(commandResult.env.HF_TOKEN_PATH, tokenPath)
+    assert.equal(await fs.readFile(tokenPath, 'utf8'), 'hf_command_token')
+    await assert.rejects(fs.access(commandTokenPath), { code: 'ENOENT' })
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }

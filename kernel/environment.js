@@ -11,6 +11,17 @@ const SCRIPT_AUTOLAUNCH_KEY = "PINOKIO_SCRIPT_AUTOLAUNCH"
 const SCRIPT_AUTOLAUNCH_ENABLED_KEY = "PINOKIO_SCRIPT_AUTOLAUNCH_ENABLED"
 const SCRIPT_REQUIREMENTS_KEY = "PINOKIO_SCRIPT_REQUIRES"
 
+const applyHfTokenPath = (env, kernel, { auth = false } = {}) => {
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === "HF_TOKEN_PATH") delete env[key]
+  }
+  const authDir = path.resolve(kernel.homedir, "cache", "HF_AUTH")
+  const anonymousPath = path.join(authDir, "anonymous")
+  env.HF_TOKEN_PATH = !auth && kernel.envs?.HF_TOKEN_PATH === anonymousPath
+    ? anonymousPath
+    : path.join(authDir, "token")
+}
+
 const parseBooleanFlag = (value) => {
   if (typeof value !== "string") {
     return null
@@ -602,7 +613,8 @@ const ENV = async (type, homedir, kernel) => {
     for(let key in system_env) {
       if (!keys.has(key)) {
         // the key has not been processed, need to add to the lines
-        if (irrelevant_keys.includes(key)) {
+        // HF_TOKEN_PATH is supplied by Pinokio at runtime, never copied into apps.
+        if (irrelevant_keys.includes(key) || key.toUpperCase() === "HF_TOKEN_PATH") {
         } else {
           let val = system_env[key]
           let kv = `${key}=${val}`
@@ -623,8 +635,8 @@ const init_folders = async (homedir, kernel) => {
     let is_relative = val.startsWith("./")
     if (is_absolute || is_relative) {
 
-      // skip condarc and pipconfig => special case
-      if (["PIP_CONFIG_FILE", "CONDARC", "HF_TOKEN_PATH"].includes(key)) {
+      // skip values that name a file, not a folder: config files and CA bundles
+      if (["PIP_CONFIG_FILE", "CONDARC", "HF_TOKEN_PATH", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CERT"].includes(kernel.platform === "win32" ? key.toUpperCase() : key)) {
         continue
       }
       // it's a path
@@ -1021,4 +1033,4 @@ const init = async (options, kernel) => {
     env_path: current
   }
 }
-module.exports = { ENV, get, get2, init_folders, ensurePinokioCacheDirs, requirements, init, get_root, SCRIPT_AUTOLAUNCH_KEY, SCRIPT_AUTOLAUNCH_ENABLED_KEY, SCRIPT_REQUIREMENTS_KEY, getScriptAutolaunch, getScriptAutolaunchEnabled, parseAutolaunchList, formatAutolaunchList, getScriptRequirements  }
+module.exports = { ENV, get, get2, applyHfTokenPath, init_folders, ensurePinokioCacheDirs, requirements, init, get_root, SCRIPT_AUTOLAUNCH_KEY, SCRIPT_AUTOLAUNCH_ENABLED_KEY, SCRIPT_REQUIREMENTS_KEY, getScriptAutolaunch, getScriptAutolaunchEnabled, parseAutolaunchList, formatAutolaunchList, getScriptRequirements  }

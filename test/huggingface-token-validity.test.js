@@ -213,7 +213,7 @@ test('a broken CLI executable path does not disable saved credentials at startup
   }
 })
 
-test('provider login ignores only Pinokio\'s inherited anonymous path', async () => {
+test('provider login always uses the managed token path, including after anonymous fallback', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-hf-context-'))
   const appDir = path.join(root, 'api', 'demo')
   const scriptPath = path.join(appDir, 'start.js')
@@ -230,14 +230,14 @@ test('provider login ignores only Pinokio\'s inherited anonymous path', async ()
     assert.equal((await provider.authEnv(context)).HF_TOKEN_PATH, provider.defaultTokenPath())
     assert.equal(
       (await provider.authEnv({ ...context, env: { HF_TOKEN_PATH: './custom-token' } })).HF_TOKEN_PATH,
-      path.join(appDir, 'custom-token')
+      provider.defaultTokenPath()
     )
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
 })
 
-test('invalid managed tokens are replaced once without overriding apps', async () => {
+test('invalid managed tokens select anonymous credentials even with app overrides', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pinokio-hf-shells-'))
   await fs.writeFile(path.join(root, 'ENVIRONMENT'), '')
   let checks = 0
@@ -268,7 +268,7 @@ test('invalid managed tokens are replaced once without overriding apps', async (
 
     const appShell = new Shell(kernel)
     await appShell.init_env({ env: { HF_TOKEN_PATH: '/tmp/app-hf-token' } })
-    assert.equal(appShell.env.HF_TOKEN_PATH, '/tmp/app-hf-token')
+    assert.equal(appShell.env.HF_TOKEN_PATH, anonymousPath)
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
