@@ -1,4 +1,54 @@
 <style>
+.remote-nav-button {
+  position: relative;
+  width: 40px;
+  height: 30px;
+  min-width: 40px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  box-sizing: border-box;
+}
+.remote-nav-button__icon {
+  position: relative;
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+}
+.remote-nav-button__icon::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  -webkit-mask: url('/remote-control.svg') center / contain no-repeat;
+  mask: url('/remote-control.svg') center / contain no-repeat;
+}
+.remote-nav-button__dot {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--home-page-nav-bg, #fff);
+  border-radius: 999px;
+  background: #9aa1ad;
+}
+.remote-nav-button[data-remote-status="ready"] .remote-nav-button__dot {
+  background: #2db45c;
+}
+.remote-nav-button[data-remote-status="pending"] .remote-nav-button__dot {
+  background: #d98b1f;
+}
+.remote-nav-button[data-remote-status="error"] .remote-nav-button__dot {
+  background: #cf4545;
+}
+.remote-nav-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+body.dark .remote-nav-button__dot {
+  border-color: var(--home-page-nav-bg, #1b1c1d);
+}
 .home-server-popover {
   position: relative;
   display: inline-flex;
@@ -15,6 +65,8 @@
   border-radius: 9px;
   box-sizing: border-box;
 }
+.remote-nav-button:hover,
+.remote-nav-button:focus-visible,
 .home-server-popover__trigger:hover,
 .home-server-popover__trigger:focus-visible,
 .home-server-popover[data-home-server-open="true"] .home-server-popover__trigger {
@@ -512,6 +564,8 @@ body.dark .home-server-popover__panel {
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.3);
   color: rgba(239, 242, 247, 0.92);
 }
+body.dark .remote-nav-button:hover,
+body.dark .remote-nav-button:focus-visible,
 body.dark .home-server-popover__trigger:hover,
 body.dark .home-server-popover__trigger:focus-visible,
 body.dark .home-server-popover[data-home-server-open="true"] .home-server-popover__trigger {
@@ -1265,3 +1319,4 @@ body.dark .home-server-popover__qr-close:focus-visible {
   })
 })()
 </script>
+<script src="/remote-nav.js"></script>

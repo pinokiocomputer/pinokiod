@@ -122,43 +122,6 @@
 
     initHomeServerStatusBadge();
 
-    const initAnywhereStatusBadge = () => {
-      if (!sidebar || window.__pinokioMainSidebarAnywhereStatusInit) return;
-      const tab = sidebar.querySelector("[data-main-sidebar-anywhere-tab]");
-      const badge = sidebar.querySelector("[data-main-sidebar-anywhere-status]");
-      if (!tab || !badge) return;
-      window.__pinokioMainSidebarAnywhereStatusInit = true;
-      const render = (data) => {
-        const phase = data && data.phase ? String(data.phase) : "off";
-        if (phase === "setup") {
-          badge.hidden = true;
-          delete badge.dataset.state;
-          return;
-        }
-        const on = phase === "ready";
-        const label = on ? "ON" : (phase === "off" || phase === "error" ? "OFF" : "…");
-        badge.textContent = label;
-        badge.hidden = false;
-        badge.dataset.state = on ? "on" : "off";
-        tab.setAttribute("title", `Remote ${label}`);
-      };
-      document.addEventListener("pinokio:anywhere-status", (event) => {
-        const detail = event && event.detail ? event.detail : {};
-        render(detail.payload || detail);
-      });
-      fetch("/anywhere/status?light=1", { cache: "no-store" })
-        .then((response) => {
-          if (!response.ok) throw new Error(`Anywhere status failed: ${response.status}`);
-          return response.json();
-        })
-        .then(render)
-        .catch(() => {
-          badge.hidden = true;
-          delete badge.dataset.state;
-        });
-    };
-    initAnywhereStatusBadge();
-
     if (body && sidebar && headerToggle && !headerToggle.dataset.mainSidebarHeaderToggle) {
       headerToggle.dataset.mainSidebarHeaderToggle = "true";
       headerToggle.classList.add("sidebar-toggle", "main-sidebar-header-toggle");
