@@ -46,6 +46,7 @@ class Anywhere {
     this.starting = null
     this.lastStatus = null
     this.lastStatusAt = 0
+    this.statusQuery = null
     this.lastServe = undefined     // last serve config we pushed (undefined = unknown)
     this.lastServeError = null
     this.portMap = null            // app key -> stable remote port (ports.json)
@@ -53,6 +54,8 @@ class Anywhere {
     this.feature = null            // cached query-feature result
     this.featureAt = 0
     this.error = null
+    this.statusError = null
+    this.featureError = null
     this.login = null
     this.stopping = null
   }
@@ -216,6 +219,9 @@ class Anywhere {
     }
     if (this.stopping) return false
     this.error = null
+    this.statusError = null
+    this.featureError = null
+    this.statusQuery = null
     if (this.api) this.api.cancel()
     if (this.syncing) await this.syncing.catch(() => {})
     const forceLogin = !!(this.login && this.login.error)
@@ -282,7 +288,7 @@ class Anywhere {
     this.lastServeError = null
     this.lastStatusAt = 0
     const status = await this.refreshStatus(true)
-    if (!status) throw new Error(this.error)
+    if (!status) throw new Error(this.error || this.statusError || 'Could not read Tailscale status.')
     if (status.BackendState !== 'Running') this.requestLogin(forceLogin)
     return true
   }
@@ -345,6 +351,7 @@ class Anywhere {
     return inspection ? this.ownedPid(inspection, execFileSync(inspection.file, inspection.args, inspection.options)) : null
   }
   async _stop() {
+    this.statusQuery = null
     if (this.api) this.api.cancel()
     if (this.starting) await this.starting.catch(() => {})
     if (this.syncing) await this.syncing.catch(() => {})
@@ -359,6 +366,8 @@ class Anywhere {
       await sleep(100)
     }
     this.error = null
+    this.statusError = null
+    this.featureError = null
     this.lastServeError = null
     this.child = null
     this.login = null
@@ -414,10 +423,13 @@ class Anywhere {
   }
   async logout() {
     if (!(await this.assertOwnership()) || this.stopping) return false
+    this.statusQuery = null
     if (this.api) this.api.cancel()
     this.login = null
     await this.client().logout()
     this.error = null
+    this.statusError = null
+    this.featureError = null
     this.lastStatus = null
     this.lastStatusAt = 0
     this.lastServe = undefined
@@ -429,24 +441,35 @@ class Anywhere {
 
   // ---------- status ----------
   async refreshStatus(force) {
+    if (!force && this.statusQuery && this.statusQuery.api === this.api) {
+      return this.statusQuery.promise
+    }
     const now = Date.now()
     if (!force && this.lastStatus && now - this.lastStatusAt < STATUS_CACHE_MS) {
       return this.lastStatus
     }
     const api = this.client()
-    try {
-      const status = await api.status()
-      if (this.api !== api) return null
-      this.lastStatus = status
-      this.lastStatusAt = Date.now()
-      return status
-    } catch (e) {
-      if (this.api !== api) return null
-      if (!e.cancelled) this.error = e.message
-      this.lastStatus = null
-      this.lastStatusAt = Date.now()
-      return null
-    }
+    const query = { api, promise: null }
+    this.statusQuery = query
+    query.promise = (async () => {
+      try {
+        const status = await api.status()
+        if (this.api !== api || this.statusQuery !== query) return null
+        this.lastStatus = status
+        this.statusError = null
+        this.lastStatusAt = Date.now()
+        return status
+      } catch (e) {
+        if (this.api !== api || this.statusQuery !== query) return null
+        if (!e.cancelled) this.statusError = e.message
+        this.lastStatus = null
+        this.lastStatusAt = Date.now()
+        return null
+      } finally {
+        if (this.statusQuery === query) this.statusQuery = null
+      }
+    })()
+    return query.promise
   }
   dnsNameFrom(status) {
     if (!status || !status.Self || !status.Self.DNSName) return null
@@ -457,6 +480,7 @@ class Anywhere {
     if (!status || status.BackendState !== 'Running') return null
     if (Array.isArray(status.CertDomains) && status.CertDomains.length > 0) {
       this.feature = { Complete: true }
+      this.featureError = null
       return this.feature
     }
     if (this.feature && Date.now() - this.featureAt < FEATURE_QUERY_CACHE_MS) {
@@ -470,9 +494,10 @@ class Anywhere {
         })
       }
       this.feature = await this.featureQuery
+      this.featureError = null
       this.featureAt = Date.now()
     } catch (e) {
-      if (!e.cancelled) this.error = e.message
+      if (!e.cancelled) this.featureError = e.message
       this.feature = null
       this.featureAt = 0
     } finally {
@@ -600,9 +625,10 @@ class Anywhere {
     if (!Array.isArray(menu) || !this.isNodeHost(host)) return menu
     // Confirm new or changed routes on first render; refresh checks unchanged ones.
     const apps = this.appTargets()
-    if (this.syncing || this.lastServe === undefined || this.lastServeError || apps.length !== this.targets.length ||
-        apps.some((app, i) => app.key !== this.targets[i].key || app.local !== this.targets[i].local || app.origin !== this.targets[i].origin)) {
-      await this.sync()
+    const targetsChanged = apps.length !== this.targets.length ||
+      apps.some((app, i) => app.key !== this.targets[i].key || app.local !== this.targets[i].local || app.origin !== this.targets[i].origin)
+    if (this.syncing || this.lastServe === undefined || this.lastServeError || targetsChanged) {
+      await this.sync({ recheck: targetsChanged })
     }
     const rewrite = (items) => {
       for (const item of items) {
@@ -623,10 +649,10 @@ class Anywhere {
   }
   // Regenerates the Serve config from the apps' published URLs. Called from
   // kernel.refresh() (same trigger as router.update()) and after start.
-  async sync() {
-    // Concurrent callers share one operation, with a further pass for new work.
+  async sync({ recheck = true } = {}) {
+    // Reads join the pending work; only changed targets request another pass.
     if (this.syncing) {
-      this.syncAgain = true
+      if (recheck) this.syncAgain = true
       return this.syncing
     }
     this.syncing = (async () => {
@@ -707,8 +733,8 @@ class Anywhere {
     if (this.stopping || !this.config.enabled) return inactive()
     if (!status) {
       return Object.assign(base, {
-        phase: this.error ? 'error' : 'starting',
-        error: this.error,
+        phase: this.error || this.statusError ? 'error' : 'starting',
+        error: this.error || this.statusError,
         running: false,
       })
     }
@@ -761,7 +787,7 @@ class Anywhere {
     if (this.stopping || !this.config.enabled) return inactive()
     if (!feature) {
       out.phase = 'error'
-      out.error = this.error || 'Could not query HTTPS approval.'
+      out.error = this.error || this.featureError || 'Could not query HTTPS approval.'
       return out
     }
     if (!feature.Complete) {
@@ -772,10 +798,10 @@ class Anywhere {
       }
       return out
     }
-    await this.sync()
+    await this.sync({ recheck: false })
     if (this.stopping || !this.config.enabled) return inactive()
-    out.phase = this.error || this.lastServeError || this.lastServe === undefined || !this.lastStatus || this.lastStatus.BackendState !== 'Running' ? 'error' : 'ready'
-    if (out.phase === 'error') out.error = this.error || this.lastServeError || 'Routes are not confirmed'
+    out.phase = this.error || this.statusError || this.featureError || this.lastServeError || this.lastServe === undefined || !this.lastStatus || this.lastStatus.BackendState !== 'Running' ? 'error' : 'ready'
+    if (out.phase === 'error') out.error = this.error || this.statusError || this.featureError || this.lastServeError || 'Routes are not confirmed'
     out.serveError = this.lastServeError
     out.serve = describeServeConfig(this.lastServe, dnsName, Object.fromEntries(this.targets.map(target => [target.listen, target.name])))
     return out

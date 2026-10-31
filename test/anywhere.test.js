@@ -505,7 +505,6 @@ test('a failed HTTPS query surfaces an error instead of looping in starting', as
     assert.equal(snap.phase, 'error')
     assert.match(snap.error, /503 no netmap/)
     assert.equal(snap.approval, null)
-    anywhere.error = null
     feature = () => ({ Complete: false, Text: 'approve', URL: 'https://login.tailscale.com/f/serve?node=1' })
     anywhere.lastStatusAt = 0
     snap = await anywhere.snapshot()
@@ -1403,4 +1402,188 @@ test('cancelling a pending HTTPS approval during Stop keeps the result Off', asy
     }
     assert.equal((await anywhere.snapshot()).approval.url, 'https://login.tailscale.com/f/fresh')
   } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
+})
+
+test('a transient status failure recovers on the next snapshot without restarting Anywhere', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-status-recovery-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const anywhere = new Anywhere(fakeKernel(tmp))
+  await anywhere.saveConfig({ enabled: true })
+  anywhere.readPid = () => 123
+  let failed = true, statusReads = 0
+  const routes = buildServeConfig({ dnsName: 'pinokio.tail1.ts.net', serverPort: 42000 })
+  anywhere.api = {
+    status: async () => {
+      statusReads++
+      if (failed) throw new Error('temporary CLI timeout')
+      return runningStatus()
+    },
+    serveConfig: async () => routes,
+    setServeConfig: async () => assert.fail('confirmed routes do not need rewriting'),
+    up: async () => assert.fail('recovery must not reauthenticate'),
+  }
+  const failure = await anywhere.snapshot()
+  assert.equal(failure.phase, 'error')
+  assert.equal(failure.error, 'temporary CLI timeout')
+  failed = false
+  const recovered = await anywhere.snapshot()
+  assert.equal(recovered.phase, 'ready')
+  assert.equal(recovered.error, null)
+  assert.equal(anywhere.statusError, null)
+  assert.equal(statusReads, 2)
+})
+
+test('successful status reads never clear a lifecycle failure', async () => {
+  const anywhere = new Anywhere(fakeKernel(os.tmpdir()))
+  anywhere.config = { enabled: true }
+  anywhere.error = 'could not stop the owned daemon'
+  anywhere.api = { status: async () => runningStatus() }
+  await anywhere.refreshStatus(true)
+  const snapshot = await anywhere.snapshot()
+  assert.equal(snapshot.phase, 'error')
+  assert.equal(snapshot.error, 'could not stop the owned daemon')
+})
+
+test('repeated status snapshots join Serve sync without extending its passes', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-status-sync-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const anywhere = new Anywhere(fakeKernel(tmp))
+  await anywhere.saveConfig({ enabled: true })
+  anywhere.readPid = () => 123
+  anywhere.api = { status: async () => runningStatus() }
+  anywhere.lastServe = buildServeConfig({ dnsName: 'pinokio.tail1.ts.net', serverPort: 42000 })
+  let release, passes = 0
+  anywhere.pushServeConfig = async () => {
+    passes++
+    await new Promise(resolve => { release = resolve })
+    return false
+  }
+  const work = anywhere.sync()
+  // Actual target changes must still get their follow-up pass.
+  const changed = anywhere.sync()
+  const first = Array.from({ length: 6 }, () => anywhere.snapshot())
+  await new Promise(setImmediate)
+  release()
+  await new Promise(setImmediate)
+  assert.equal(passes, 2)
+  const later = Array.from({ length: 6 }, () => anywhere.snapshot())
+  await new Promise(setImmediate)
+  assert.equal(anywhere.syncAgain, false, 'polling does not queue a third pass')
+  release()
+  await Promise.all([work, changed])
+  for (const snapshot of await Promise.all([...first, ...later])) assert.equal(snapshot.phase, 'ready')
+  assert.equal(passes, 2)
+  assert.equal(anywhere.syncing, null)
+})
+
+test('unchanged menu reads join a slow Serve sync without requesting another pass', async () => {
+  const anywhere = new Anywhere(fakeKernel(os.tmpdir()))
+  anywhere.config = { enabled: true }
+  anywhere.lastStatus = runningStatus()
+  anywhere.lastServe = buildServeConfig({ dnsName: 'pinokio.tail1.ts.net', serverPort: 42000 })
+  let release, passes = 0
+  anywhere.pushServeConfig = async () => {
+    passes++
+    await new Promise(resolve => { release = resolve })
+    return false
+  }
+  const sync = anywhere.sync()
+  const menus = Array.from({ length: 10 }, () => anywhere.rewriteMenu('pinokio.tail1.ts.net', []))
+  assert.equal(anywhere.syncAgain, false)
+  release()
+  await Promise.all([sync, ...menus])
+  assert.equal(passes, 1)
+})
+
+test('startup preserves the cause of a failed initial status read and an explicit retry can recover', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-start-status-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const anywhere = new Anywhere(fakeKernel(tmp))
+  anywhere.config = { enabled: true }
+  anywhere.readPid = () => 123
+  let failed = true
+  anywhere.api = {
+    cancel() {}, ping: async () => true, setPrefs: async () => {},
+    status: async () => {
+      if (failed) throw new Error('initial status unavailable')
+      return runningStatus()
+    },
+  }
+  await assert.rejects(anywhere.start(), /initial status unavailable/)
+  assert.equal((await anywhere.snapshot()).error, 'initial status unavailable')
+  failed = false
+  assert.equal(await anywhere.start(), true)
+  assert.equal(anywhere.error, null)
+  assert.equal(anywhere.statusError, null)
+})
+
+test('concurrent routine status reads share one CLI query and release it after success or failure', async () => {
+  const anywhere = new Anywhere(fakeKernel(os.tmpdir()))
+  let reads = 0, resolve, reject
+  anywhere.api = { status() {
+    reads++
+    return new Promise((ok, fail) => { resolve = ok; reject = fail })
+  } }
+  for (const failure of [false, true]) {
+    anywhere.lastStatusAt = 0
+    const pending = Array.from({ length: 8 }, () => anywhere.refreshStatus(false))
+    assert.equal(reads, failure ? 2 : 1, 'concurrent readers share one CLI process')
+    if (failure) reject(new Error('temporary read failure'))
+    else resolve(runningStatus())
+    const results = await Promise.all(pending)
+    assert.ok(results.every(result => failure ? result === null : result.BackendState === 'Running'))
+    assert.equal(anywhere.statusQuery, null)
+  }
+  const recovered = anywhere.refreshStatus(false)
+  resolve(runningStatus())
+  assert.equal((await recovered).BackendState, 'Running')
+  assert.equal(anywhere.statusError, null)
+})
+
+test('a forced status read supersedes older success and failure without letting their finalizers remove its query', async () => {
+  for (const oldFailure of [false, true]) {
+    const anywhere = new Anywhere(fakeKernel(os.tmpdir()))
+    const reads = []
+    anywhere.api = { status() {
+      return new Promise((resolve, reject) => reads.push({ resolve, reject }))
+    } }
+    const older = anywhere.refreshStatus(false)
+    const newer = anywhere.refreshStatus(true)
+    assert.equal(reads.length, 2, 'a forced read bypasses the pending routine query')
+    if (oldFailure) reads[0].reject(new Error('older CLI timeout'))
+    else reads[0].resolve({ BackendState: 'Stopped' })
+    assert.equal(await older, null)
+    const joining = anywhere.refreshStatus(false)
+    assert.equal(reads.length, 2, 'an old finalizer cannot drop the replacement query')
+    reads[1].resolve(runningStatus())
+    await Promise.all([newer, joining])
+    assert.equal(anywhere.lastStatus.BackendState, 'Running')
+    assert.equal(anywhere.statusError, null)
+    assert.equal(anywhere.statusQuery, null)
+    // Also check the reversed completion order: old errors must not erase recovery.
+    const late = anywhere.refreshStatus(true)
+    const latest = anywhere.refreshStatus(true)
+    reads[3].resolve(runningStatus())
+    await latest
+    if (oldFailure) reads[2].reject(new Error('late CLI timeout'))
+    else reads[2].resolve({ BackendState: 'Stopped' })
+    await late
+    assert.equal(anywhere.lastStatus.BackendState, 'Running')
+    assert.equal(anywhere.statusError, null)
+  }
+})
+
+test('a replaced CLI client has its own pending status query and ignores the former client', async () => {
+  const anywhere = new Anywhere(fakeKernel(os.tmpdir()))
+  let oldReply, newReply
+  anywhere.api = { status: () => new Promise(resolve => { oldReply = resolve }) }
+  const old = anywhere.refreshStatus(false)
+  anywhere.api = { status: () => new Promise(resolve => { newReply = resolve }) }
+  const fresh = anywhere.refreshStatus(false)
+  newReply(runningStatus())
+  await fresh
+  oldReply({ BackendState: 'Stopped' })
+  assert.equal(await old, null)
+  assert.equal(anywhere.lastStatus.BackendState, 'Running')
+  assert.equal(anywhere.statusQuery, null)
 })
