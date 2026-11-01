@@ -207,6 +207,142 @@ test('Anywhere replacements persist settings and stable ports for a fresh reader
   assert.deepEqual(fs.readdirSync(anywhere.dir()).sort(), ['config.json', 'ports.json'])
 })
 
+const HOSTNAME = /^pinokio-[a-z2-7]{8}$/
+
+// A started Remote with a verified owned daemon; records every hostname sent to Tailscale.
+function startable(anywhere) {
+  const prefs = []
+  anywhere.readPid = () => 123
+  anywhere.api = { cancel() {}, ping: async () => true, setPrefs: async (hostname) => { prefs.push(hostname) }, status: async () => runningStatus() }
+  return prefs
+}
+
+test('a fresh install chooses pinokio-<id> on enable and a fresh instance reads it back', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-anywhere-name-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const kernel = fakeKernel(tmp)
+  const anywhere = new Anywhere(kernel)
+  await anywhere.snapshot()
+  assert.equal(await anywhere.hostname(), null)
+  assert.equal(await anywhere.configured(), false, 'reading the config must not write it: the first /anywhere visit auto-enables on that')
+  assert.equal(fs.existsSync(anywhere.dir()), false)
+  const prefs = startable(anywhere)
+  await anywhere.enable()
+  const name = await anywhere.hostname()
+  assert.match(name, HOSTNAME)
+  assert.deepEqual(prefs, [name])
+  assert.deepEqual(JSON.parse(fs.readFileSync(anywhere.configPath(), 'utf8')), { enabled: true, hostname: name })
+  assert.equal(await anywhere.configured(), true)
+  assert.equal(await anywhere.start(), true)
+  assert.deepEqual(prefs, [name, name], 'later starts reuse the saved name')
+  assert.equal(await new Anywhere(kernel).hostname(), name)
+})
+
+test('start keeps any saved name, pinokio included, and chooses one only when none is saved', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-anywhere-name-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  for (const saved of ['pinokio', 'keep-name', null]) {
+    const anywhere = new Anywhere(fakeKernel(path.join(tmp, String(saved))))
+    await anywhere.saveConfig(saved ? { enabled: true, hostname: saved } : { enabled: true })
+    const prefs = startable(anywhere)
+    assert.equal(await anywhere.start(), true)
+    const name = JSON.parse(fs.readFileSync(anywhere.configPath(), 'utf8')).hostname
+    if (saved) assert.equal(name, saved)
+    else assert.match(name, HOSTNAME)
+    assert.deepEqual(prefs, [name])
+    assert.equal(await anywhere.hostname(), name)
+  }
+})
+
+test('overlapping enable and start calls settle on one name', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-anywhere-name-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const anywhere = new Anywhere(fakeKernel(tmp))
+  await anywhere.saveConfig({ enabled: true })
+  const prefs = startable(anywhere)
+  const names = await Promise.all([anywhere.ensureHostname(), anywhere.enable().then(() => anywhere.hostname()), anywhere.start().then(() => anywhere.hostname()), anywhere.ensureHostname()])
+  assert.match(names[0], HOSTNAME)
+  assert.deepEqual(names, names.map(() => names[0]))
+  assert.deepEqual(prefs, prefs.map(() => names[0]))
+  assert.equal(JSON.parse(fs.readFileSync(anywhere.configPath(), 'utf8')).hostname, names[0])
+})
+
+test('a slower startup name write cannot resurrect On after Remote is switched off', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-anywhere-name-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const anywhere = new Anywhere(fakeKernel(tmp))
+  await anywhere.saveConfig({ enabled: true })
+  const prefs = startable(anywhere)
+  anywhere.stop = async () => {}
+  const original = fs.promises.writeFile
+  let release
+  const slow = new Promise((resolve) => { release = resolve })
+  t.mock.method(fs.promises, 'writeFile', async function (...args) {
+    if (String(args[0]).startsWith(anywhere.configPath()) && JSON.parse(args[1]).enabled) await slow
+    return original.apply(this, args)
+  })
+  const started = anywhere.start()
+  await new Promise(setImmediate)
+  const disabled = anywhere.disable()
+  await new Promise(setImmediate)
+  release()
+  await Promise.all([started, disabled])
+  const config = JSON.parse(fs.readFileSync(anywhere.configPath(), 'utf8'))
+  assert.equal(config.enabled, false, 'the slower startup write must not resurrect On')
+  assert.match(config.hostname, HOSTNAME)
+  assert.equal(await anywhere.enabled(), false)
+})
+
+test('a slow first config read cannot overwrite a config saved meanwhile', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-anywhere-name-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const anywhere = new Anywhere(fakeKernel(tmp))
+  const original = fs.promises.readFile
+  let release
+  const slow = new Promise((resolve) => { release = resolve })
+  const mock = t.mock.method(fs.promises, 'readFile', async function (...args) {
+    try { return await original.apply(this, args) }
+    finally { if (String(args[0]) === anywhere.configPath()) await slow }
+  })
+  const stale = anywhere.loadConfig()          // a status poll before the file exists
+  mock.mock.restore()
+  startable(anywhere)
+  await anywhere.enable()                      // the first visit names the install
+  const name = await anywhere.hostname()
+  assert.match(name, HOSTNAME)
+  release()
+  assert.equal((await stale).hostname, name, 'the stale read yields the saved config')
+  assert.equal(await anywhere.hostname(), name)
+  assert.equal(await anywhere.configured(), true, 'the stale read must not forget the file exists')
+  assert.equal(await anywhere.ensureHostname(), name, 'the next start reuses the name')
+  assert.equal(JSON.parse(fs.readFileSync(anywhere.configPath(), 'utf8')).hostname, name)
+})
+
+test('a failed hostname save prevents start and sends Tailscale nothing', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-anywhere-name-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  // a fresh install names itself on enable; a config without a name on start
+  for (const saved of [false, true]) {
+    const anywhere = new Anywhere(fakeKernel(path.join(tmp, String(saved))))
+    if (saved) await anywhere.saveConfig({ enabled: true })
+    const before = saved ? fs.readFileSync(anywhere.configPath(), 'utf8') : null
+    const prefs = startable(anywhere)
+    const original = fs.promises.writeFile
+    const mock = t.mock.method(fs.promises, 'writeFile', async function (...args) {
+      if (String(args[0]).startsWith(anywhere.configPath())) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+      return original.apply(this, args)
+    })
+    await assert.rejects(saved ? anywhere.start() : anywhere.enable(), { code: 'ENOSPC' })
+    mock.mock.restore()
+    assert.deepEqual(prefs, [])
+    if (saved) assert.equal(anywhere.error, 'disk full')
+    assert.equal(anywhere.child, null)
+    if (saved) assert.equal(fs.readFileSync(anywhere.configPath(), 'utf8'), before)
+    else assert.equal(fs.existsSync(anywhere.configPath()), false)
+    assert.equal(await anywhere.hostname(), null)
+  }
+})
+
 test('anywhere snapshot walks setup -> off -> login -> https -> ready', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-anywhere-'))
   try {
@@ -217,7 +353,7 @@ test('anywhere snapshot walks setup -> off -> login -> https -> ready', async ()
     kernel.bin.mod.tailscaled.installed = async () => true
     assert.equal((await anywhere.snapshot()).phase, 'off')
 
-    await anywhere.saveConfig({ enabled: true })
+    await anywhere.saveConfig({ enabled: true, hostname: 'pinokio-test' })
     assert.equal(await anywhere.configured(), true)
     assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'anywhere', 'config.json'), 'utf8')).enabled, true)
 
@@ -730,7 +866,7 @@ test('Stop drains pending ownership checks without starting login or approval af
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
   for (const operation of ['login', 'approval']) {
     const anywhere = new Anywhere(fakeKernel(path.join(tmp, operation)))
-    await anywhere.saveConfig({ enabled: true })
+    await anywhere.saveConfig({ enabled: true, hostname: 'pinokio-test' })
     let release, reads = 0, controls = 0, enteredStop
     const stopping = new Promise(resolve => { enteredStop = resolve })
     anywhere.readPid = () => ++reads === 1 ? new Promise(resolve => { release = resolve }) : null
@@ -848,7 +984,7 @@ test('logout and rejected links are handled by one CLI flow, with a fresh retry'
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-anywhere-'))
   try {
     const anywhere = new Anywhere(fakeKernel(tmp))
-    await anywhere.saveConfig({ enabled: true })
+    await anywhere.saveConfig({ enabled: true, hostname: 'pinokio-test' })
     anywhere.readPid = () => 123
     const calls = []
     anywhere.api = {
@@ -884,7 +1020,7 @@ test('control failures preserve live-daemon records and logs on every platform',
         const kernel = fakeKernel(tmp)
         kernel.platform = platform
         const anywhere = new Anywhere(kernel)
-        await anywhere.saveConfig({ enabled: true })
+        await anywhere.saveConfig({ enabled: true, hostname: 'pinokio-test' })
         fs.mkdirSync(anywhere.stateDir(), { recursive: true })
         const files = [anywhere.pidPath(), anywhere.logPath(), anywhere.portMapPath(), anywhere.stateDir('tailscaled.state')]
         for (const file of files) fs.writeFileSync(file, 'preserve me')
@@ -1170,7 +1306,7 @@ test('a completed login allows a later stopped backend to resume', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-resume-'))
   try {
     const anywhere = new Anywhere(fakeKernel(tmp))
-    await anywhere.saveConfig({ enabled: true })
+    await anywhere.saveConfig({ enabled: true, hostname: 'pinokio-test' })
     anywhere.readPid = () => 123
     let status = runningStatus(), ups = 0
     anywhere.api = {
@@ -1190,7 +1326,7 @@ test('a completed login allows a later stopped backend to resume', async () => {
 
 test('logout while Off does not start another login', async () => {
   const anywhere = new Anywhere(fakeKernel(os.tmpdir()))
-  anywhere.config = { enabled: false }
+  anywhere.config = { enabled: false, hostname: 'pinokio-test' }
   anywhere.readPid = () => 123
   let logouts = 0, logins = 0
   anywhere.api = { cancel() {}, logout: async () => { logouts++ }, up: async () => { logins++ } }
@@ -1205,7 +1341,7 @@ test('readiness requires a running backend and confirmed routes after sync', asy
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-ready-'))
     try {
       const anywhere = new Anywhere(fakeKernel(tmp))
-      await anywhere.saveConfig({ enabled: true })
+      await anywhere.saveConfig({ enabled: true, hostname: 'pinokio-test' })
       anywhere.readPid = () => 123
       let reads = 0
       anywhere.api = { status: async () => {

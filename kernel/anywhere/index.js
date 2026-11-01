@@ -7,7 +7,8 @@
   Serve-only: nothing is ever exposed publicly (no Funnel).
 
   Layout under the Pinokio home:
-    anywhere/config.json              { enabled, hostname }
+    anywhere/config.json              { enabled, hostname }  hostname: pinokio-<id> chosen on first
+                                           enable; installs named before that keep `pinokio`
     anywhere/tailscaled/tailscaled.state   node key + prefs (tailscaled --state)
     anywhere/tailscaled/               certs, logs (tailscaled --statedir, TS_LOGS_DIR)
     anywhere/tailscaled/tailscaled.sock    LocalAPI socket (mac/linux; falls back to
@@ -26,7 +27,12 @@ const { buildServeConfig, describeServeConfig, sameServeConfig, rewriteHref, LOO
 const { loadPortMap, savePortMap, assignPorts } = require('./ports')
 const Util = require('../util')
 
-const DEFAULT_HOSTNAME = 'pinokio'
+const HOSTNAME_ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567'   // RFC 4648 base32, lowercase
+
+// Eight base32 characters, one random byte each (256 is a multiple of 32, so uniform).
+function randomHostname() {
+  return 'pinokio-' + Array.from(crypto.randomBytes(8), (byte) => HOSTNAME_ID_ALPHABET[byte % 32]).join('')
+}
 const DEFAULT_CONNECT_URL_TEMPLATE = 'https://pinokio.co/anywhere/connect#u={address}&a={email}'
 const MAX_UNIX_SOCKET_PATH = 100   // sun_path is 104 bytes on macOS, 108 on Linux
 const DAEMON_READY_TIMEOUT_MS = 20000
@@ -43,6 +49,7 @@ class Anywhere {
     this.child = null
     this.api = null
     this.config = null
+    this.saving = null             // config writes run one at a time (saveConfig)
     this.starting = null
     this.lastStatus = null
     this.lastStatusAt = 0
@@ -117,27 +124,50 @@ class Anywhere {
   async loadConfig() {
     if (this.config) return this.config
     let config = {}
-    this.configExists = false
+    let exists = false
     try {
-      const raw = await fs.promises.readFile(this.configPath(), 'utf8')
-      config = JSON.parse(raw) || {}
-      this.configExists = true
+      config = JSON.parse(await fs.promises.readFile(this.configPath(), 'utf8')) || {}
+      exists = true
     } catch (e) {
       if (e.code !== 'ENOENT') throw e
-      config = {}
     }
-    this.config = Object.assign({
-      enabled: false,
-      hostname: DEFAULT_HOSTNAME,
-    }, config)
+    // A save or another read may have finished meanwhile; a stale read must not replace it.
+    if (this.config) return this.config
+    this.configExists = exists
+    this.config = Object.assign({ enabled: false }, config)
     return this.config
   }
-  async saveConfig(patch) {
-    const config = Object.assign({}, await this.loadConfig(), patch || {})
-    await writeJson(this.configPath(), config)
-    this.config = config
-    this.configExists = true
-    return config
+  // The saved Tailscale hostname, or null until enable/start has chosen one.
+  async hostname() {
+    return (await this.loadConfig()).hostname || null
+  }
+  // Chooses this install's hostname once and saves it, together with `patch`,
+  // before anything is sent to Tailscale. Any saved name is kept, so installs
+  // named before this keep `pinokio` and are never renamed. The choice happens
+  // inside the write queue, so overlapping enable/start calls agree on one
+  // name and the saved name is authoritative only once its atomic write succeeds.
+  async ensureHostname(patch) {
+    const config = await this.saveConfig((current) => current.hostname
+      ? (patch || null)
+      : Object.assign({ hostname: randomHostname() }, patch))
+    return config.hostname
+  }
+  // Writes run one at a time so a later save never resurrects what an earlier,
+  // slower one read. `patch` is an object, or a function of the current config
+  // returning the object to merge (null: nothing to write).
+  saveConfig(patch) {
+    const run = async () => {
+      const current = await this.loadConfig()
+      const change = typeof patch === 'function' ? patch(current) : patch
+      if (!change) return current
+      const config = Object.assign({}, current, change)
+      await writeJson(this.configPath(), config)
+      this.config = config
+      this.configExists = true
+      return config
+    }
+    this.saving = (this.saving || Promise.resolve()).then(run, run)
+    return this.saving
   }
   // true once config.json exists (the first page visit writes it)
   async configured() {
@@ -147,10 +177,6 @@ class Anywhere {
   async enabled() {
     const config = await this.loadConfig()
     return !!config.enabled
-  }
-  async hostname() {
-    const config = await this.loadConfig()
-    return String(config.hostname || DEFAULT_HOSTNAME)
   }
   connectUrlTemplate() {
     const fromEnv = (process.env.PINOKIO_ANYWHERE_CONNECT_URL || '').trim()
@@ -218,6 +244,8 @@ class Anywhere {
       throw new Error('Install the matching Tailscale daemon and CLI through Remote setup.')
     }
     if (this.stopping) return false
+    const hostname = await this.ensureHostname()
+    if (this.stopping) return false
     this.error = null
     this.statusError = null
     this.featureError = null
@@ -283,7 +311,7 @@ class Anywhere {
       }
     }
     if (this.stopping) return false
-    await this.client().setPrefs(await this.hostname())
+    await this.client().setPrefs(hostname)
     this.lastServe = undefined
     this.lastServeError = null
     this.lastStatusAt = 0
@@ -354,6 +382,7 @@ class Anywhere {
     this.statusQuery = null
     if (this.api) this.api.cancel()
     if (this.starting) await this.starting.catch(() => {})
+    if (this.saving) await this.saving.catch(() => {})   // a queued write must land in this home
     if (this.syncing) await this.syncing.catch(() => {})
     if (this.login) await this.login.promise
     if (this.featureQuery) await this.featureQuery.catch(() => {})
@@ -388,7 +417,7 @@ class Anywhere {
     }
   }
   async enable() {
-    await this.saveConfig({ enabled: true })
+    await this.ensureHostname({ enabled: true })
     await this.start()
     return true
   }
@@ -399,6 +428,8 @@ class Anywhere {
   }
   requestLogin(force = false) {
     if (!this.config || !this.config.enabled || this.login || this.stopping || this.error) return
+    const hostname = this.config.hostname
+    if (!hostname) { this.error = 'Remote has no saved hostname. Turn it off and on again.'; return }
     const login = { url: null, error: null, done: false }
     this.login = login
     login.promise = this.assertOwnership().then((owned) => {
@@ -408,7 +439,7 @@ class Anywhere {
         if (update.AuthURL) login.url = update.AuthURL
         if (update.Error) { login.url = null; login.error = update.Error; this.error = update.Error }
         this.lastStatusAt = 0
-      }, force, this.config.hostname)
+      }, force, hostname)
     }).then(() => {
       login.done = true
       if (this.login === login) this.login = null
