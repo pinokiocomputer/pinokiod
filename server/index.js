@@ -14389,7 +14389,7 @@ class Server {
     const anywhereAction = (label, fn) => ex(async (req, res) => {
       const anywhere = this.kernel.anywhere
       if (!anywhere) {
-        res.status(500).json({ success: false, error: "Pinokio Anywhere is not available" })
+        res.status(500).json({ success: false, error: "Remote is not available" })
         return
       }
       try {

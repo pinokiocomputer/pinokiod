@@ -274,7 +274,7 @@ report_errors: false`)
     }
 
     if (this.kernel.anywhere) {
-      ondata({ raw: `stopping Pinokio Anywhere before replacing Miniforge...\r\n` })
+      ondata({ raw: `stopping Remote before replacing Miniforge...\r\n` })
       await this.kernel.anywhere.stop()
     }
 

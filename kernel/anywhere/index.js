@@ -215,7 +215,7 @@ class Anywhere {
     if (!this.config.enabled) return false
     if (!(await this.installed())) {
       if (automatic) return false
-      throw new Error('Install the matching Tailscale daemon and CLI through Anywhere setup.')
+      throw new Error('Install the matching Tailscale daemon and CLI through Remote setup.')
     }
     if (this.stopping) return false
     this.error = null

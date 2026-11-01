@@ -8,10 +8,11 @@ const { JSDOM, VirtualConsole } = require('jsdom')
 const filename = path.resolve(__dirname, '../server/views/anywhere.ejs')
 const template = fs.readFileSync(filename, 'utf8')
 const address = 'https://pinokio-1.tail123.ts.net'
+const link = 'https://pinokio.co/anywhere/connect#u=' + encodeURIComponent(address) + '&a=me%40example.com'
 const tick = () => new Promise((resolve) => setImmediate(resolve))
 
 function createHarness(t, options = {}) {
-  const state = { status: { phase: 'ready', enabled: true, address }, timers: [], opened: [] }
+  const state = { status: { phase: 'ready', enabled: true, address, connectUrl: link }, timers: [], opened: [] }
   Object.assign(state.status, options.status)
   const html = ejs.render(template, {
     theme: 'light', agent: options.agent || 'browser', status: state.status
@@ -56,21 +57,21 @@ for (const agent of ['browser', 'electron']) {
     })
     h.button.focus()
     h.button.click()
-    assert.deepEqual(copied, [address], 'clipboard is invoked synchronously in the click')
+    assert.deepEqual(copied, [link], 'clipboard is invoked synchronously in the click')
     assert.equal(h.button.disabled, true)
     h.button.click()
     await tick()
-    assert.deepEqual(copied, [address], 'pending copies are not duplicated')
-    assert.equal(h.feedback.textContent, 'URL copied.')
+    assert.deepEqual(copied, [link], 'pending copies are not duplicated')
+    assert.equal(h.feedback.textContent, 'Link copied.')
     assert.equal(h.manual.hidden, true)
     assert.equal(h.button.disabled, false)
     assert.equal(h.document.activeElement, h.button)
     assert.deepEqual(h.state.opened, [])
-    assert.equal(h.document.getElementById('anywhere-address').getAttribute('href'), address)
+    assert.equal(h.document.getElementById('anywhere-address').getAttribute('href'), link)
     assert.equal(h.feedback.getAttribute('role'), 'status')
     if (agent === 'electron') {
       h.document.getElementById('anywhere-address').click()
-      assert.deepEqual(h.state.opened, [[address + '/', '_blank', 'browser']])
+      assert.deepEqual(h.state.opened, [[link, '_blank', 'browser']])
     }
   })
 }
@@ -99,8 +100,8 @@ for (const scenario of ['insecure LAN', 'denied', 'synchronous failure', 'electr
     h.button.focus()
     h.button.click()
     await tick()
-    assert.deepEqual(copied, [address])
-    assert.equal(h.feedback.textContent, 'URL copied.')
+    assert.deepEqual(copied, [link])
+    assert.equal(h.feedback.textContent, 'Link copied.')
     assert.equal(h.manual.hidden, true)
     assert.equal(h.document.activeElement, h.button)
     assert.deepEqual(h.state.opened, [])
@@ -119,17 +120,17 @@ for (const failure of ['false', 'undefined', 'throws', 'unavailable']) {
     h.button.click()
     await tick()
     assert.equal(h.manual.hidden, false)
-    assert.equal(h.input.value, address)
+    assert.equal(h.input.value, link)
     assert.equal(h.input.selectionStart, 0)
-    assert.equal(h.input.selectionEnd, address.length)
+    assert.equal(h.input.selectionEnd, link.length)
     assert.equal(h.document.activeElement, h.input)
     assert.match(h.feedback.textContent, /Touch and hold.*Ctrl\+C \/ ⌘C/)
-    assert.doesNotMatch(h.feedback.textContent, /URL copied/)
+    assert.doesNotMatch(h.feedback.textContent, /Link copied/)
     assert.equal(h.button.disabled, false)
     await h.poll()
     assert.equal(h.manual.hidden, false, 'routine polling preserves the manual copy field')
-    assert.equal(h.input.selectionEnd, address.length)
-    h.state.status.address = 'https://renamed.tail123.ts.net'
+    assert.equal(h.input.selectionEnd, link.length)
+    h.state.status.connectUrl = 'https://pinokio.co/anywhere/connect#u=https%3A%2F%2Frenamed.tail123.ts.net'
     await h.poll()
     assert.equal(h.manual.hidden, true, 'a changed URL clears the stale manual field')
     assert.equal(h.feedback.textContent, '')
@@ -138,7 +139,7 @@ for (const failure of ['false', 'undefined', 'throws', 'unavailable']) {
 
 test('Remote does not copy a placeholder or an unavailable address', async (t) => {
   const h = createHarness(t, {
-    status: { address: '' },
+    status: { address: '', connectUrl: '' },
     clipboard: { writeText: () => assert.fail('no URL to copy') },
     execCommand: () => assert.fail('no URL to copy')
   })
@@ -146,7 +147,7 @@ test('Remote does not copy a placeholder or an unavailable address', async (t) =
   h.button.click()
   await tick()
   assert.equal(h.feedback.textContent, '')
-  h.state.status.address = address
+  h.state.status.connectUrl = link
   await h.poll()
   assert.equal(h.button.disabled, false)
   h.state.status.phase = 'off'
@@ -165,8 +166,8 @@ test('Remote restores keyboard focus after disabling the button during modern co
   assert.equal(h.document.activeElement, h.button)
 })
 
-test('Remote ignores a pending copy result if the address changes or Remote stops', async (t) => {
-  for (const change of [{ address: 'https://new.tail123.ts.net' }, { phase: 'off' }]) {
+test('Remote ignores a pending copy result if the link changes or Remote stops', async (t) => {
+  for (const change of [{ connectUrl: 'https://pinokio.co/anywhere/connect#u=https%3A%2F%2Fnew.tail123.ts.net' }, { phase: 'off' }]) {
     let rejectCopy
     const h = createHarness(t, {
       clipboard: { writeText: () => new Promise((resolve, reject) => { rejectCopy = reject }) },

@@ -37,7 +37,7 @@ function assignPorts(map, keys) {
   for (const key of keys) {
     if (Number.isInteger(out[key])) continue
     while (used.has(next)) next += 1
-    if (next > LAST_PORT) throw new Error('Pinokio Anywhere has no free remote ports left')
+    if (next > LAST_PORT) throw new Error('Remote has no free remote ports left')
     out[key] = next
     used.add(next)
     changed = true

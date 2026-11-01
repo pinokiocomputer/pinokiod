@@ -275,7 +275,7 @@ module.exports = {
     ]
     return {
       icon: "fa-solid fa-mobile-screen",
-      title: "Pinokio Anywhere",
+      title: "Remote",
       description: "Reach this Pinokio and its apps from your phone or another computer over a private Tailscale network",
       requirements,
       conda_requirements: [

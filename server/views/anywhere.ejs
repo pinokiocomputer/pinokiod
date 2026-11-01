@@ -38,10 +38,15 @@ body.dark .anywhere-card { border-color: rgba(255,255,255,0.1); background: rgba
 .anywhere-card h3 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
 .anywhere-card p { margin: 6px 0; line-height: 1.5; }
 .anywhere-muted { opacity: 0.7; font-size: 13px; }
-.anywhere-grid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 16px; align-items: start; }
-@media (max-width: 900px) { .anywhere-grid { grid-template-columns: 1fr; } }
-.anywhere-qr { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
-.anywhere-qr img { width: 220px; height: 220px; border-radius: 8px; background: white; padding: 6px; }
+.anywhere-connect { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
+@media (max-width: 900px) { .anywhere-connect { grid-template-columns: 1fr; } }
+.anywhere-device-card { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 12px; text-align: center; padding: 22px 24px 24px; }
+.anywhere-device-icon { font-size: 32px; line-height: 1; opacity: 0.7; margin-bottom: -2px; }
+.anywhere-device-card h2 { font-size: 17px; margin: 0; }
+.anywhere-device-card p { margin: 0; max-width: 360px; font-size: 15px; line-height: 1.5; }
+.anywhere-device-card img { width: 212px; height: 212px; border-radius: 14px; background: white; padding: 12px; border: 1px solid rgba(0,0,0,0.08); }
+body.dark .anywhere-device-card img { border-color: transparent; }
+.anywhere-account-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 18px; }
 .anywhere-address {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 15px; word-break: break-all;
@@ -76,9 +81,7 @@ body.dark .anywhere-row { border-top-color: rgba(255,255,255,0.06); }
 .anywhere-row a.remote { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: royalblue; text-decoration: none; word-break: break-all; }
 .anywhere-dot { width: 9px; height: 9px; border-radius: 50%; background: silver; flex-shrink: 0; }
 .anywhere-dot.online { background: yellowgreen; }
-.anywhere-steps { padding-left: 20px; margin: 8px 0; }
-.anywhere-steps li { margin: 6px 0; line-height: 1.5; }
-.anywhere-waiting { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: rgba(255,200,0,0.15); font-size: 13px; }
+.anywhere-waiting { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(255,200,0,0.15); font-size: 12px; }
 .anywhere-waiting.joined { background: rgba(154,205,50,0.2); }
 .anywhere-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 12px; border-radius: 8px; background: rgba(0,0,0,0.05); }
 body.dark .anywhere-switch { background: rgba(255,255,255,0.08); }
@@ -170,7 +173,8 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class='anywhere-state' data-state='login'>
           <div class='anywhere-card'>
             <h2>Sign in in your browser</h2>
-            <p>Remote access uses <b>Tailscale</b>, a free private network. Sign in with a <b>personal</b> Google, Apple, GitHub or Microsoft account. Use the same account on every device you want to connect.</p>
+            <p>Remote uses <b>Tailscale</b>, a free private network. Sign in with a <b>personal</b> Google, Apple, GitHub or Microsoft account. Use the same account on every device you want to connect.</p>
+            <p>After signing in you may be asked to approve one thing. Both happen in your browser.</p>
             <p><a class='anywhere-btn' id='anywhere-login-link' href='#' target='_blank' rel='noopener'><i class="fa-solid fa-arrow-up-right-from-square"></i> Sign in with Tailscale</a></p>
             <p class='anywhere-muted'>Waiting for you to finish signing in… <span id='anywhere-login-url' class='anywhere-muted'></span></p>
           </div>
@@ -186,11 +190,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
         <div class='anywhere-state' data-state='https'>
           <div class='anywhere-card'>
-            <h2>One more click: enable HTTPS</h2>
-            <p id='anywhere-approval-text'>Tailscale needs your permission once to issue HTTPS certificates for your network. Apps need HTTPS for things like camera and microphone access in your browser.</p>
-            <p><a class='anywhere-btn' id='anywhere-approval-link' href='#' target='_blank' rel='noopener'><i class="fa-solid fa-lock"></i> Enable HTTPS</a>
+            <h2>One more approval</h2>
+            <p>A one-time approval so your devices can connect securely. It opens in your browser; if it didn't, use the button.</p>
+            <p id='anywhere-approval-text' class='anywhere-muted'></p>
+            <p><a class='anywhere-btn' id='anywhere-approval-link' href='#' target='_blank' rel='noopener'><i class="fa-solid fa-lock"></i> Approve in Tailscale</a>
                <a class='anywhere-btn secondary' href='https://login.tailscale.com/admin/dns' target='_blank' rel='noopener'>Open DNS settings</a></p>
-            <p class='anywhere-muted'>Waiting for HTTPS to be enabled… (in the admin console: DNS → HTTPS Certificates → Enable)</p>
+            <p class='anywhere-muted'>Waiting for the approval… (in the admin console: DNS → HTTPS Certificates → Enable)</p>
           </div>
         </div>
 
@@ -203,29 +208,31 @@ document.addEventListener('DOMContentLoaded', function() {
         </div>
 
         <div class='anywhere-state' data-state='ready'>
-          <div class='anywhere-grid'>
-            <div class='anywhere-card'>
-              <h2>Connect another device</h2>
-              <div class='anywhere-qr'>
-                <img id='anywhere-qr' alt='QR code to connect' src=''>
-                <div class='anywhere-address'><a id='anywhere-address' href='#' target='_blank' rel='noopener'></a></div>
-                <button type='button' class='anywhere-btn secondary anywhere-copy' id='anywhere-copy' disabled><i class='fa-regular fa-copy' aria-hidden='true'></i> Copy URL</button>
-                <div id='anywhere-copy-status' class='anywhere-muted' role='status' aria-live='polite'></div>
-                <div id='anywhere-copy-manual' class='anywhere-copy-manual' hidden>
-                  <input id='anywhere-copy-value' type='text' readonly aria-label='Remote URL' aria-describedby='anywhere-copy-status'>
-                </div>
-                <div class='anywhere-muted'>signed in as <b id='anywhere-account'></b></div>
-                <div class='anywhere-waiting' id='anywhere-waiting'><i class="fa-solid fa-circle-notch fa-spin"></i> Waiting for another device to join…</div>
-              </div>
-              <h3>Steps</h3>
-              <ol class='anywhere-steps'>
-                <li>Install <b>Tailscale</b> on the computer, phone, or tablet you want to connect from.</li>
-                <li>Sign in with <b class='anywhere-account-inline'></b> and turn the connection on.</li>
-                <li>On that device, scan the QR code or open the address above in a browser.</li>
-              </ol>
-              <p class='anywhere-muted'>Bookmark the address for quick access. On a phone or tablet, you can also use <i>Add to Home Screen</i>.</p>
+          <div class='anywhere-warning' id='anywhere-expiry-warning' hidden></div>
+          <div class='anywhere-connect' id='anywhere-connect'>
+            <div class='anywhere-card anywhere-device-card'>
+              <i class='fa-solid fa-mobile-screen anywhere-device-icon' aria-hidden='true'></i>
+              <h2>Connect a phone or tablet</h2>
+              <p>Scan with your phone. It walks you through the rest.</p>
+              <img id='anywhere-qr' alt='QR code to connect' src=''>
             </div>
-            <div>
+            <div class='anywhere-card anywhere-device-card'>
+              <i class='fa-solid fa-laptop anywhere-device-icon' aria-hidden='true'></i>
+              <h2>Connect another computer</h2>
+              <p>Open this link on the other computer. It walks you through installing Tailscale and signing in as <b class='anywhere-account-inline'></b>, then opens this Pinokio.</p>
+              <div class='anywhere-address'><a id='anywhere-address' href='#' target='_blank' rel='noopener'></a></div>
+              <p><button type='button' class='anywhere-btn secondary anywhere-copy' id='anywhere-copy' disabled><i class='fa-regular fa-copy' aria-hidden='true'></i> Copy link</button></p>
+              <div id='anywhere-copy-status' class='anywhere-muted' role='status' aria-live='polite'></div>
+              <div id='anywhere-copy-manual' class='anywhere-copy-manual' hidden>
+                <input id='anywhere-copy-value' type='text' readonly aria-label='Remote link' aria-describedby='anywhere-copy-status'>
+              </div>
+            </div>
+          </div>
+          <div class='anywhere-account-line'>
+            <span class='anywhere-muted'>signed in as <b id='anywhere-account'></b> · <button type='button' class='anywhere-signout' data-action='logout'>Sign out</button></span>
+            <div class='anywhere-waiting' id='anywhere-waiting'><i class="fa-solid fa-circle-notch fa-spin"></i> Waiting for another device to join…</div>
+          </div>
+            <div id='anywhere-details' hidden>
               <div class='anywhere-card'>
                 <h2>Running apps</h2>
                 <p class='anywhere-muted'>Every app Pinokio launches gets its own address automatically. Entries disappear when an app stops.</p>
@@ -246,12 +253,10 @@ document.addEventListener('DOMContentLoaded', function() {
                   <dt>Daemon</dt><dd id='anywhere-version'></dd>
                 </dl>
                 <p style='margin-top:14px'>
-                  <button class='anywhere-btn secondary' data-action='logout'><i class="fa-solid fa-right-from-bracket"></i> Sign out / switch account</button>
                   <button class='anywhere-btn secondary' data-action='stop'><i class="fa-solid fa-power-off"></i> Turn off</button>
                 </p>
               </div>
             </div>
-          </div>
         </div>
 
       </div>
@@ -274,15 +279,18 @@ document.addEventListener('DOMContentLoaded', function() {
   let current = <%- JSON.stringify(status || {}).replace(/</g, '\\u003c') %>
   let busy = false
   let copying = false
+  // the approval URL opened without a click, kept for the window so a reload does not open it again
+  let approvalOpened = null
+  try { approvalOpened = sessionStorage.getItem('anywhere-approval-opened') } catch (_) { /* storage unavailable: once per page load */ }
 
   copyButton.addEventListener('click', async () => {
-    const url = current.address
+    const url = current.connectUrl
     if (copying || current.phase !== 'ready' || !url) return
     const previousFocus = document.activeElement
     copying = true
     copyButton.disabled = true
     copyStatus.textContent = 'Copying…'
-    const stillCurrent = () => current.phase === 'ready' && current.address === url
+    const stillCurrent = () => current.phase === 'ready' && current.connectUrl === url
     let copied = false
     try {
       // Call directly from the click: Safari requires a user gesture.
@@ -295,7 +303,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (!copied) {
         copyValue.value = url
         copyManual.hidden = false
-        copyStatus.textContent = 'Automatic copy is unavailable. Touch and hold the URL to copy it, or press Ctrl+C / ⌘C.'
+        copyStatus.textContent = 'Automatic copy is unavailable. Touch and hold the link to copy it, or press Ctrl+C / ⌘C.'
         try {
           copyValue.focus({ preventScroll: true })
           copyValue.select()
@@ -305,11 +313,11 @@ document.addEventListener('DOMContentLoaded', function() {
       }
       if (copied) {
         copyManual.hidden = true
-        copyStatus.textContent = 'URL copied.'
+        copyStatus.textContent = 'Link copied.'
       }
     }
     copying = false
-    copyButton.disabled = current.phase !== 'ready' || !current.address
+    copyButton.disabled = current.phase !== 'ready' || !current.connectUrl
     if (copied && stillCurrent() && previousFocus &&
         (document.activeElement === copyValue || document.activeElement === document.body)) {
       previousFocus.focus({ preventScroll: true })
@@ -325,12 +333,12 @@ document.addEventListener('DOMContentLoaded', function() {
       window.open(href, '_blank')
     }
   }
+  const daysUntil = (value) => value ? Math.round((new Date(value).getTime() - Date.now()) / 86400000) : NaN
   const formatDate = (value) => {
     if (!value) return '—'
     try {
-      const d = new Date(value)
-      const days = Math.round((d.getTime() - Date.now()) / 86400000)
-      return d.toLocaleDateString() + (days >= 0 ? ` (in ${days} day${days === 1 ? '' : 's'})` : ' (expired)')
+      const days = daysUntil(value)
+      return new Date(value).toLocaleDateString() + (days >= 0 ? ` (in ${days} day${days === 1 ? '' : 's'})` : ' (expired)')
     } catch (e) { return String(value) }
   }
   const osIcon = (os) => {
@@ -351,12 +359,12 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   const render = (status) => {
-    if (current.address !== (status || {}).address || current.phase !== (status || {}).phase) {
+    if (current.connectUrl !== (status || {}).connectUrl || current.phase !== (status || {}).phase) {
       copyManual.hidden = true
       copyStatus.textContent = ''
     }
     current = status || {}
-    copyButton.disabled = copying || current.phase !== 'ready' || !current.address
+    copyButton.disabled = copying || current.phase !== 'ready' || !current.connectUrl
     const phase = current.phase && current.phase !== 'setup' ? current.phase : 'starting'
     const on = !!current.enabled && phase !== 'off' && phase !== 'setup'
     switchEl.dataset.on = on ? 'true' : 'false'
@@ -373,8 +381,12 @@ document.addEventListener('DOMContentLoaded', function() {
       const link = document.getElementById('anywhere-approval-link')
       const url = current.approval && current.approval.url
       link.href = url || 'https://login.tailscale.com/admin/dns'
-      if (current.approval && current.approval.text) {
-        document.getElementById('anywhere-approval-text').textContent = current.approval.text
+      document.getElementById('anywhere-approval-text').textContent = (current.approval && current.approval.text) || ''
+      // one browser trip: the approval follows sign-in without another click; the button stays for a blocked popup
+      if (url && approvalOpened !== url) {
+        approvalOpened = url
+        try { sessionStorage.setItem('anywhere-approval-opened', url) } catch (_) { /* same */ }
+        openExternal(url)
       }
     }
     if (phase === 'error') {
@@ -384,9 +396,10 @@ document.addEventListener('DOMContentLoaded', function() {
     if (phase === 'ready') {
       const qr = document.getElementById('anywhere-qr')
       if (current.qr && qr.getAttribute('src') !== current.qr) qr.src = current.qr
-      const address = document.getElementById('anywhere-address')
-      address.textContent = (current.address || '').replace(/^https?:\/\//, '')
-      address.href = current.address || '#'
+      // the same link the QR carries; its fragment holds the address and account, so the text stops at the hash
+      const link = document.getElementById('anywhere-address')
+      link.textContent = (current.connectUrl || '').replace(/^https?:\/\//, '').replace(/#.*$/, '#…')
+      link.href = current.connectUrl || '#'
       const email = current.account && current.account.email ? current.account.email : ''
       document.getElementById('anywhere-account').textContent = email
       for (const el of document.querySelectorAll('.anywhere-account-inline')) el.textContent = email
@@ -398,6 +411,16 @@ document.addEventListener('DOMContentLoaded', function() {
       } else {
         waiting.classList.remove('joined')
         waiting.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> Waiting for another device to join…`
+      }
+      // apps, devices and details only once a device has ever joined; until then the page is the onboarding card
+      document.getElementById('anywhere-details').hidden = peers.length === 0
+      const warning = document.getElementById('anywhere-expiry-warning')
+      const daysLeft = daysUntil(current.keyExpiry)
+      if (Number.isFinite(daysLeft) && daysLeft <= 14) {
+        warning.hidden = false
+        warning.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Your Tailscale key expires ${esc(formatDate(current.keyExpiry))}. After that, devices can't connect until you sign in again here. <a href='https://login.tailscale.com/admin/machines' target='_blank' rel='noopener'>Disable key expiry</a> for <b>${esc(current.dnsName ? current.dnsName.split('.')[0] : 'pinokio')}</b> in the Tailscale admin console.`
+      } else {
+        warning.hidden = true
       }
       const apps = Array.isArray(current.apps) ? current.apps : []
       document.getElementById('anywhere-apps').innerHTML = apps.length === 0
@@ -412,9 +435,7 @@ document.addEventListener('DOMContentLoaded', function() {
           </div>`).join('')
       const serve = Array.isArray(current.serve) ? current.serve : []
       document.getElementById('anywhere-ports').innerHTML = serve.length === 0 ? '—' : serve.map((entry) => `${esc(entry.name || (entry.port === 443 ? 'Pinokio' : ''))} <a class='remote' href='${esc(entry.url)}' target='_blank' rel='noopener'>${esc(entry.url)}</a> → ${esc(entry.target)}`).join('<br>')
-      document.getElementById('anywhere-peers').innerHTML = peers.length === 0
-        ? `<p class='anywhere-muted'>No other devices yet. Sign in to Tailscale on another device with the same account.</p>`
-        : peers.map((peer) => `
+      document.getElementById('anywhere-peers').innerHTML = peers.map((peer) => `
           <div class='anywhere-row'>
             <span class='anywhere-dot ${peer.online ? 'online' : ''}'></span>
             <i class='${osIcon(peer.os)}'></i>

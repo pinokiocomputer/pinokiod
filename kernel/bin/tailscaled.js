@@ -7,7 +7,7 @@ const run = promisify(execFile)
 const VERSION = '1.104.1'
 
 class Tailscaled {
-  description = "Installs the Tailscale daemon for Pinokio Anywhere: reach this Pinokio and its apps from your phone or another computer over a private network."
+  description = "Installs the Tailscale daemon for Remote: reach this Pinokio and its apps from your phone or another computer over a private network."
   cmd() {
     return `tailscaled=${VERSION} tailscale=${VERSION}`
   }
@@ -67,7 +67,7 @@ class Tailscaled {
     })
   }
   async uninstall(req, ondata) {
-    ondata({ raw: "stopping Pinokio Anywhere\r\n" })
+    ondata({ raw: "stopping Remote\r\n" })
     if (this.kernel.anywhere && typeof this.kernel.anywhere.stop === "function") {
       await this.kernel.anywhere.stop()
     }
