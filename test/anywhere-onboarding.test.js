@@ -32,6 +32,15 @@ function render(t, status, agent = 'electron') {
   return { state, document, poll: () => state.timers.shift().callback(), text: (id) => document.getElementById(id).textContent }
 }
 
+test('the off card answers a Tailscale newcomer before Turn on', (t) => {
+  const h = render(t, { phase: 'off' })
+  const card = h.document.querySelector('[data-state=off] .anywhere-card')
+  assert.match(card.textContent, /free for personal use.*personal account.*Google, Apple, GitHub or Microsoft.*What is Tailscale\?/s)
+  assert.deepEqual([...card.querySelectorAll('a')].map(a => a.getAttribute('href')),
+    ['https://tailscale.com/pricing', 'https://tailscale.com/kb/1151/what-is-tailscale'])
+  assert.ok(card.querySelector('[data-action=start]'), 'Turn on follows the explanation')
+})
+
 test('before any device joins, the ready state is the connect card alone, with sign out', (t) => {
   const h = render(t, { phase: 'ready', peers: [] })
   const card = h.document.querySelector('[data-state=ready] .anywhere-card')
