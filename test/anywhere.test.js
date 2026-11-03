@@ -113,16 +113,16 @@ test('tailscaled checks both package versions, binary versions and missing execu
   for (const platform of ['darwin', 'win32', 'linux']) {
     const mod = new context.module.exports()
     mod.kernel = { platform, bin: { path: (...parts) => path.join('/managed', ...parts),
-      installed: { conda: new Set(['tailscaled', 'tailscale']), conda_versions: { tailscaled: '1.104.1', tailscale: '1.104.1' } } } }
-    assert.equal(mod.cmd(), 'tailscaled=1.104.1 tailscale=1.104.1')
+      installed: { conda: new Set(['tailscaled', 'tailscale']), conda_versions: { tailscaled: '1.104.5', tailscale: '1.104.5' } } } }
+    assert.equal(mod.cmd(), 'tailscaled=1.104.5 tailscale=1.104.5')
     files.clear()
-    files.set(mod.binPath(), '1.104.1\n')
+    files.set(mod.binPath(), '1.104.5\n')
     assert.equal(await mod.installed(), false, 'missing CLI fails setup')
-    files.set(mod.cliPath(), '1.104.1\n')
+    files.set(mod.cliPath(), '1.104.5\n')
     assert.equal(await mod.installed(), true)
     mod.kernel.bin.installed.conda_versions.tailscale = '1.102.2'
     assert.equal(await mod.installed(), false, 'mismatched CLI package fails setup')
-    mod.kernel.bin.installed.conda_versions.tailscale = '1.104.1'
+    mod.kernel.bin.installed.conda_versions.tailscale = '1.104.5'
     mod.verified.clear()
     files.set(mod.cliPath(), '1.102.2\n')
     assert.equal(await mod.installed(), false, 'binary version is verified independently')

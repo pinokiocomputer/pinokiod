@@ -219,7 +219,7 @@ test('native daemon: setup, simultaneous start, adoption, stop and saved Off', {
   const kernel = {
     platform: process.platform, homedir: tmp, path: (...parts) => path.join(tmp, ...parts),
     bin: { mod: { tailscaled: mod }, installed: { conda: new Set(['tailscaled', 'tailscale']),
-      conda_versions: { tailscaled: '1.104.1', tailscale: '1.104.1' } } },
+      conda_versions: { tailscaled: '1.104.5', tailscale: '1.104.5' } } },
   }
   mod.kernel = kernel
   mod.binPath = () => daemonBin

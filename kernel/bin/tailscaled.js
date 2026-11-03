@@ -4,7 +4,7 @@ const { execFile } = require('child_process')
 const { promisify } = require('util')
 const run = promisify(execFile)
 
-const VERSION = '1.104.1'
+const VERSION = '1.104.5'
 
 class Tailscaled {
   description = "Installs the Tailscale daemon for Remote: reach this Pinokio and its apps from your phone or another computer over a private network."
