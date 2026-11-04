@@ -344,7 +344,10 @@ class Anywhere {
     catch (e) { if (e.code === 'ENOENT') return null; throw e }
     if (!Number.isInteger(pid) || pid <= 0) return null
     try { process.kill(pid, 0) }
-    catch (e) { if (e.code === 'ESRCH') return null; throw e }
+    catch (e) {
+      if (e.code === 'ESRCH') return null
+      if (e.code !== 'EPERM') throw e
+    }
     return { pid, file: this.platform === 'win32' ? 'powershell.exe' : '/bin/ps',
       args: this.platform === 'win32' ? ['-NoProfile', '-NonInteractive', '-Command',
         `[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`]

@@ -9,6 +9,8 @@
   smudge = git-lfs smudge -- %f
   process = git-lfs filter-process
   required = true
+[credential]
+  helper =
 [credential "https://github.com"]
   helper = !gh auth git-credential
 [user]

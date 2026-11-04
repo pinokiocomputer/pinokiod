@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict')
-const { execFile } = require('node:child_process')
+const { execFile, execFileSync } = require('node:child_process')
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
@@ -41,7 +41,7 @@ test('Git defaults point new Pinokio gitconfig files at the GitHub CLI credentia
     const content = await fs.readFile(path.join(homedir, 'gitconfig'), 'utf8')
     assert.doesNotMatch(content, /manager/)
     const config = ini.parse(content)
-    assert.equal(config.credential, undefined)
+    assert.equal(config.credential.helper, '')
     assert.equal(githubCredentialSection(config).helper, '!gh auth git-credential')
     assert.equal(githubCredentialSection(config).provider, undefined)
     const { stdout } = await execFileAsync('git', ['config', '--file', path.join(homedir, 'gitconfig'), '--get', 'credential.https://github.com.helper'])
@@ -73,7 +73,7 @@ test('Git defaults migrate Git Credential Manager settings to the GitHub CLI hel
     assert.doesNotMatch(content, /manager/)
     assert.doesNotMatch(content, /gitHubAuthModes/)
     const config = ini.parse(content)
-    assert.equal(config.credential, undefined)
+    assert.equal(config.credential.helper, '')
     assert.equal(githubCredentialSection(config).helper, '!gh auth git-credential')
     assert.equal(githubCredentialSection(config).provider, undefined)
     assert.equal(config.user.name, 'custom')
@@ -127,7 +127,8 @@ test('Git defaults reset credential sections to built-in defaults before Git rea
       assert.doesNotMatch(content, /custom-helper|gh\.exe|Any Folder/)
       const { stdout } = await execFileAsync('git', ['config', '--file', gitconfigPath, '--list'])
       assert.match(stdout, /credential\.https:\/\/github\.com\.helper=!gh auth git-credential$/m)
-      assert.doesNotMatch(stdout, /^credential\.helper=/m)
+      assert.match(stdout, /^credential\.helper=$/m)
+      assert.ok(stdout.indexOf('credential.helper=\n') < stdout.indexOf('credential.https://github.com.helper='), 'reset must come before the GitHub helper')
       assert.doesNotMatch(stdout, /credential\.githubauthmodes/)
       assert.doesNotMatch(stdout, /credential\.namespace/)
       assert.doesNotMatch(stdout, /credential\.https:\/\/gist\.github\.com/)
@@ -166,4 +167,45 @@ test('Git isomorphic auth callback stays anonymous when no credential is stored'
   const auth = await git.getIsomorphicGitAuth('https://github.com/octocat/public.git')
 
   assert.equal(auth, undefined)
+})
+
+test('Git defaults put the helper reset before the GitHub helper on an already-migrated gitconfig', { skip: process.platform === 'win32' && 'needs sh helpers' }, async () => {
+  await withTempHome(async (homedir) => {
+    const gitconfigPath = path.join(homedir, 'gitconfig')
+    // the layout written before the general reset existed: GitHub section last, no [credential]
+    await fs.writeFile(gitconfigPath, [
+      '[user]',
+      '  name = custom',
+      '[credential "https://github.com"]',
+      '  helper = !gh auth git-credential',
+      '',
+    ].join('\n'))
+    const git = new KernelGit(createKernel(homedir))
+
+    await git.ensureDefaults()
+
+    const content = await fs.readFile(gitconfigPath, 'utf8')
+    assert.ok(content.indexOf('[credential]') < content.indexOf('[credential "https://github.com"]'))
+
+    // a helper inherited from the system config (Git for Windows ships helper-selector there)
+    // must not run for github.com: only gh does
+    const bin = path.join(homedir, 'bin')
+    const log = path.join(homedir, 'log')
+    await fs.mkdir(bin)
+    await fs.writeFile(path.join(bin, 'git-credential-inherited'), `#!/bin/sh\necho inherited >> "${log}"\n`, { mode: 0o755 })
+    await fs.writeFile(path.join(bin, 'gh'), `#!/bin/sh\necho gh >> "${log}"\n`, { mode: 0o755 })
+    const systemConfig = path.join(homedir, 'system-gitconfig')
+    await fs.writeFile(systemConfig, '[credential]\n  helper = inherited\n')
+    const env = {
+      ...process.env,
+      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      GIT_CONFIG_SYSTEM: systemConfig,
+      GIT_CONFIG_GLOBAL: gitconfigPath,
+      GIT_TERMINAL_PROMPT: '0',
+    }
+    try {
+      execFileSync('git', ['credential', 'fill'], { env, input: 'protocol=https\nhost=github.com\n\n', stdio: 'pipe' })
+    } catch (_) {}
+    assert.equal(await fs.readFile(log, 'utf8'), 'gh\n')
+  })
 })

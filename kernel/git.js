@@ -1211,6 +1211,13 @@ class Git {
 
     resetCredentialDefaults()
 
+    // Git applies helpers in file order: the general reset must come before the GitHub helper.
+    if (config.credential && Object.keys(config).find(isCredentialSection) !== "credential") {
+      const { credential, ...rest } = config
+      config = { credential, ...rest }
+      dirty = true
+    }
+
     if (dirty) {
       await fs.promises.writeFile(gitconfigPath, ini.stringify(config))
     }
