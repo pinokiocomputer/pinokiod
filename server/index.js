@@ -29,6 +29,7 @@ const serveIndex = require('./serveIndex')
 const registerFileRoutes = require('./routes/files')
 const registerAppRoutes = require('./routes/apps')
 const registerConnectRoutes = require('./routes/connect')
+const registerGithubAuthRoutes = require('./routes/github_auth')
 const ServerAutolaunch = require('./autolaunch')
 const Git = require("../kernel/git")
 const TerminalApi = require('../kernel/api/terminal')
@@ -1622,144 +1623,9 @@ class Server {
     const connection = await this.get_github_connection()
     return connection.display
   }
-  async get_legacy_github_hosts() {
-    let hosts = ""
-    let hosts_file = this.kernel.path("config/gh/hosts.yml")
-    let e = await this.exists(hosts_file)
-    if (e) {
-      hosts = await fs.promises.readFile(hosts_file, "utf8")
-      if (hosts.startsWith("{}")) {
-        hosts = ""
-      }
-    }
-    return hosts
-  }
-  github_command_env(interactive = false) {
-    const env = this.kernel && this.kernel.envs
-      ? { ...this.kernel.envs }
-      : (this.kernel && this.kernel.bin && typeof this.kernel.bin.envs === 'function'
-          ? this.kernel.bin.envs(process.env)
-          : { ...process.env })
-
-    if (interactive) {
-      delete env.GCM_INTERACTIVE
-      delete env.GIT_TERMINAL_PROMPT
-      delete env.GIT_ASKPASS
-      delete env.SSH_ASKPASS
-    } else {
-      Object.assign(env, NON_INTERACTIVE_GIT_ENV)
-    }
-
-    return env
-  }
-  async github_gcm(args, options = {}) {
-    return new Promise((resolve, reject) => {
-      execFile(
-        'git',
-        ['credential-manager', 'github', ...args],
-        {
-          cwd: this.kernel.homedir,
-          env: this.github_command_env(Boolean(options.interactive)),
-          timeout: Number.isFinite(options.timeout) ? options.timeout : 15000,
-          maxBuffer: 1024 * 1024,
-        },
-        (error, stdout, stderr) => {
-          if (error) {
-            error.stderr = stderr
-            reject(error)
-            return
-          }
-          resolve(stdout || "")
-        }
-      )
-    })
-  }
+  // GitHub login state, read from the token Pinokio stored (kernel/github_auth.js).
   async get_github_connection(options = {}) {
-    if (this._githubConnectionPromise) {
-      return this._githubConnectionPromise
-    }
-
-    this._githubConnectionPromise = (async () => {
-      const legacyHosts = await this.get_legacy_github_hosts()
-      let accounts = []
-      let gcmError = null
-
-      try {
-        const stdout = await this.github_gcm(['list'], {
-          timeout: Number.isFinite(options.timeout) ? options.timeout : 10000
-        })
-        accounts = stdout
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean)
-      } catch (error) {
-        gcmError = error && (error.stderr || error.message) ? String(error.stderr || error.message).trim() : String(error)
-      }
-
-      const display = accounts.length > 0
-        ? accounts.map((account) => `github.com: ${account}`).join("\n")
-        : ""
-
-      return {
-        accounts,
-        legacyHosts,
-        display,
-        connected: accounts.length > 0,
-        provider: accounts.length > 0 ? "gcm" : null,
-        gcmError,
-      }
-    })()
-
-    try {
-      return await this._githubConnectionPromise
-    } finally {
-      this._githubConnectionPromise = null
-    }
-  }
-  github_login_params() {
-    const doneMarker = "PINOKIO_GITHUB_LOGIN_DONE"
-    const delimiter = this.kernel.platform === "win32" ? " && " : " ; "
-    const doneCommand = this.kernel.platform === "win32"
-      ? "echo P^INOKIO_GITHUB_LOGIN_DONE"
-      : "(GCM_DONE=INOKIO_GITHUB_LOGIN_DONE; printf 'P%s\\n' \"$GCM_DONE\")"
-    const loginCommand = [
-      "git credential-manager github login --device --force",
-      doneCommand
-    ].join(" && ")
-
-    return {
-      doneMarker,
-      message: [
-        "git config --global --replace-all credential.helper manager",
-        "git config --global --replace-all credential.gitHubAuthModes oauth",
-        "git config --global --replace-all credential.namespace pinokio",
-        "git config --global --replace-all credential.https://github.com.helper manager",
-        "git config --global --replace-all credential.https://github.com.provider github",
-        loginCommand
-      ].join(delimiter)
-    }
-  }
-  github_logout_command(connection) {
-    const accounts = connection && Array.isArray(connection.accounts) ? connection.accounts : []
-    const safeAccounts = accounts.filter((account) => /^[A-Za-z0-9._-]+$/.test(account))
-    if (safeAccounts.length === 0) {
-      return null
-    }
-    const delimiter = this.kernel.platform === "win32" ? " && " : " ; "
-    return safeAccounts.map((account) => `git credential-manager github logout ${account}`).join(delimiter)
-  }
-  async github_logout_params(connection) {
-    const hadLegacyAuth = Boolean(connection && connection.legacyHosts && connection.legacyHosts.length > 0)
-    if (hadLegacyAuth) {
-      await this.clear_legacy_github_auth()
-    }
-    return {
-      hadLegacyAuth,
-      message: this.github_logout_command(connection)
-    }
-  }
-  async clear_legacy_github_auth() {
-    await fs.promises.rm(this.kernel.path("config/gh/hosts.yml"), { force: true }).catch(() => {})
+    return this.kernel.githubAuth.connection(options)
   }
   async current_urls(current_path) {
     return {}
@@ -12904,6 +12770,18 @@ class Server {
       getProviderConnection: (provider, options) => this.kernel.connect.connected(provider, options)
     })
     /*
+    GET /github/login => GitHub device login page (replaces Git Credential Manager)
+    */
+    registerGithubAuthRoutes(this.app, {
+      auth: this.kernel.githubAuth,
+      getPageContext: (req) => ({
+        portal: this.portal,
+        logo: this.logo,
+        theme: this.theme,
+        agent: req.agent
+      })
+    })
+    /*
     *  GET /connect/x
     *  GET /connect/discord
     */
@@ -13565,8 +13443,8 @@ class Server {
       let hosts = githubConnection.display
 
       let items
-      if (githubConnection.connected) {
-        // logged in => display logout
+      if (githubConnection.saved) {
+        // Pinokio has a login saved => display logout (a login from outside Pinokio cannot be removed here)
         items = [{
           icon: "fa-solid fa-circle-xmark",
           title: "Logout",
@@ -13637,57 +13515,7 @@ class Server {
       res.json({ success: true })
 
     }))
-    this.app.get("/github/status", ex(async (req, res) => {
-      let id = "gh_status"
-      let params = new URLSearchParams()
-      let message = "git credential-manager github list"
-      params.set("message", encodeURIComponent(message))
-      params.set("path", this.kernel.homedir)
-//      params.set("kill", "/Logged in/i")
-      params.set("kill_message", "Click to return home")
-      params.set("callback", encodeURIComponent("/github"))
-      params.set("target", "_top")
-      params.set("id", id)
-      let url = `/shell/${id}?${params.toString()}`
-      res.redirect(url)
-    }))
-    this.app.get("/github/logout", ex(async (req, res) => {
-      let id = "gh_logout"
-      let params = new URLSearchParams()
-      const githubConnection = await this.get_github_connection()
-      let { hadLegacyAuth, message } = await this.github_logout_params(githubConnection)
-      if (!message && hadLegacyAuth) {
-        res.redirect("/github")
-        return
-      }
-      if (!message) {
-        message = "git credential-manager github list"
-      }
-      params.set("message", encodeURIComponent(message))
-      params.set("path", this.kernel.homedir)
-//      params.set("kill", "/Logged in/i")
-//      params.set("kill_message", "Click to return home")
-      params.set("callback", encodeURIComponent("/github"))
-      params.set("id", id)
-      params.set("target", "_top")
-      let url = `/shell/${id}?${params.toString()}`
-      res.redirect(url)
-    }))
-    this.app.get("/github/login", ex(async (req, res) => {
-      let id = "gh_login"
-      this.kernel.shell.kill({ id: `shell/${id}` })
-      let params = new URLSearchParams()
-      const { doneMarker, message } = this.github_login_params()
-      params.set("message", encodeURIComponent(message))
-      params.set("input", true)
-      params.set("path", this.kernel.homedir)
-      params.set("kill", `/${doneMarker}/`)
-      params.set("callback", encodeURIComponent("/github"))
-      params.set("id", id)
-      params.set("target", "_top")
-      let url = `/shell/${id}?${params.toString()}`
-      res.redirect(url)
-    }))
+    // /github/login and /github/logout are served by routes/github_auth.js
     this.app.get("/terminals/gemini/fork", ex(async (req, res) => {
       const source = typeof req.query.source === "string" ? req.query.source.trim() : ""
       const expectedSessionId = typeof req.query.expected_session_id === "string" ? req.query.expected_session_id.trim() : ""

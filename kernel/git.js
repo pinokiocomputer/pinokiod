@@ -75,7 +75,7 @@ class Git {
     }
     return { ...env, ...NON_INTERACTIVE_GIT_ENV }
   }
-  async getCredentialForUrl(rawUrl) {
+  async getCredentialForUrl(rawUrl, options = {}) {
     let target
     try {
       target = new URL(rawUrl)
@@ -97,7 +97,7 @@ class Git {
         {
           cwd: (this.kernel && this.kernel.homedir) || process.cwd(),
           env: this.credentialEnv(),
-          timeout: 30000,
+          timeout: Number.isFinite(options.timeout) ? options.timeout : 30000,
           maxBuffer: 1024 * 1024,
           windowsHide: true
         },
@@ -205,11 +205,8 @@ class Git {
       ensureDir(this.kernel.path("scripts/git"))
     ])
 
-    const gitconfig_path = path.resolve(this.kernel.homedir, "gitconfig")
-    const gitconfigTemplate = path.resolve(__dirname, "gitconfig_template")
-    if (!(await this.kernel.api.exists(gitconfig_path))) {
-      await fs.promises.copyFile(gitconfigTemplate, gitconfig_path)
-    }
+    // Creates gitconfig from the template, or migrates an existing one (e.g. from Git Credential Manager).
+    await this.ensureDefaults()
 
     const scripts = [
       "fork",
@@ -1213,19 +1210,6 @@ class Git {
     }
 
     resetCredentialDefaults()
-
-    const githubCredentialSection = config['credential "https://github'] && config['credential "https://github']['com"']
-    if (githubCredentialSection && typeof githubCredentialSection === "object") {
-      if (!githubCredentialSection.provider) {
-        githubCredentialSection.provider = "github"
-        dirty = true
-      }
-      const helper = typeof githubCredentialSection.helper === "string" ? githubCredentialSection.helper : ""
-      if (!helper) {
-        githubCredentialSection.helper = "manager"
-        dirty = true
-      }
-    }
 
     if (dirty) {
       await fs.promises.writeFile(gitconfigPath, ini.stringify(config))

@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GitHub Login</title>
+  <link href="/css/fontawesome.min.css" rel="stylesheet">
+  <link href="/css/solid.min.css" rel="stylesheet">
+  <link href="/css/regular.min.css" rel="stylesheet">
+  <link href="/css/brands.min.css" rel="stylesheet">
+  <link href="/noty.css" rel="stylesheet">
+  <link href="/style.css" rel="stylesheet">
+  <link href="/task-launcher.css" rel="stylesheet">
+  <% if (agent === "electron") { %>
+    <link href="/electron.css" rel="stylesheet"/>
+  <% } %>
+  <style>
+    .gh-login-shell {
+      max-width: 980px;
+    }
+    .gh-state-panel {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .gh-state-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      background: var(--task-chip-bg, var(--task-soft));
+      border: 1px solid var(--task-border);
+      color: var(--task-text);
+    }
+    .gh-state-copy {
+      min-width: 0;
+    }
+    .gh-state-title {
+      margin: 0;
+      color: var(--task-text);
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: 0;
+    }
+    .gh-state-detail {
+      margin: 8px 0 0;
+      color: var(--task-muted);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    .gh-action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .gh-code-panel {
+      display: grid;
+      gap: 10px;
+      max-width: 520px;
+      margin-top: 18px;
+      padding: 14px;
+      border: 1px solid var(--task-border);
+      border-radius: 8px;
+      background: var(--task-panel);
+    }
+    .gh-code-panel.hidden {
+      display: none;
+    }
+    .gh-code-label {
+      margin: 0;
+      color: var(--task-muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .gh-code-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .gh-code-value {
+      display: inline-flex;
+      align-items: center;
+      padding: 9px 11px;
+      border: 1px solid var(--task-border);
+      border-radius: 6px;
+      color: var(--task-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+    }
+    .gh-code-link {
+      margin: 0;
+      color: var(--task-muted);
+      font-size: 12px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+    .gh-error {
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<%
+  const selected = "connect";
+%>
+<body class="<%= theme %> main-sidebar-page task-launcher-page task-page setup-page" data-agent="<%= agent %>" data-page="github-login">
+  <%- include('partials/app_navheader', { agent }) %>
+  <main>
+    <div class="task-container">
+      <section class="task-shell gh-login-shell">
+        <header class="task-shell-header">
+          <div class="task-shell-header-main">
+            <div class="task-shell-topline">
+              <p class="task-eyebrow">Login / GitHub</p>
+            </div>
+            <h1 class="task-title">Authorize GitHub</h1>
+            <p class="task-description">Copy the device code, open GitHub, then approve the login. Pinokio will continue when the token is saved.</p>
+            <div class="task-badge-row task-header-badges">
+              <span class="task-badge task-badge-accent" id="gh-badge">Starting</span>
+              <span class="task-badge task-badge-neutral">Works from any device</span>
+            </div>
+          </div>
+        </header>
+
+        <div class="task-shell-body">
+          <section class="task-section task-section-subtle">
+            <div class="gh-state-panel">
+              <div class="gh-state-icon" aria-hidden="true">
+                <i class="fa-solid fa-circle-notch fa-spin" id="gh-icon"></i>
+              </div>
+              <div class="gh-state-copy">
+                <h2 class="gh-state-title" id="gh-title">Checking GitHub login</h2>
+                <p class="gh-state-detail" id="gh-detail">Pinokio is checking whether a GitHub token is already saved.</p>
+                <div class="gh-action-row">
+                  <button class="task-button primary hidden" id="gh-login" type="button">
+                    <i class="fa-solid fa-key" aria-hidden="true"></i>
+                    <span>Log In</span>
+                  </button>
+                  <a class="task-button hidden" id="gh-done" href="/github">
+                    <i class="fa-solid fa-check" aria-hidden="true"></i>
+                    <span>Done</span>
+                  </a>
+                </div>
+                <div class="gh-code-panel hidden" id="gh-code">
+                  <p class="gh-code-label">GitHub is asking for this device code.</p>
+                  <div class="gh-code-row">
+                    <div class="gh-code-value" id="gh-code-value"></div>
+                    <button class="task-button primary" id="gh-open" type="button">
+                      <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                      <span>Copy and Open GitHub</span>
+                    </button>
+                  </div>
+                  <p class="gh-code-link">Or enter the code yourself at <a id="gh-code-href" href="https://github.com/login/device" target="_blank" rel="noopener">github.com/login/device</a>.</p>
+                </div>
+                <div class="task-status error hidden gh-error" id="gh-error"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+    <%- include('partials/main_sidebar', { selected }) %>
+  </main>
+
+  <script>
+    const START_URL = "/github/login/start"
+    const STATUS_URL = "/github/login/status"
+    const POLL_INTERVAL = 3000
+
+    const badgeElement = document.getElementById("gh-badge")
+    const iconElement = document.getElementById("gh-icon")
+    const titleElement = document.getElementById("gh-title")
+    const detailElement = document.getElementById("gh-detail")
+    const openButton = document.getElementById("gh-open")
+    const loginButton = document.getElementById("gh-login")
+    const doneLink = document.getElementById("gh-done")
+    const codeElement = document.getElementById("gh-code")
+    const codeValueElement = document.getElementById("gh-code-value")
+    const codeHrefElement = document.getElementById("gh-code-href")
+    const errorElement = document.getElementById("gh-error")
+
+    let loginUrl = null
+    let pollTimer = null
+    let polling = false // one status request at a time: each one may run git on the server
+
+    function setState({ badge, icon, title, detail, done = false }) {
+      if (badge) badgeElement.textContent = badge
+      if (icon) iconElement.className = icon
+      if (title) titleElement.textContent = title
+      if (detail) detailElement.textContent = detail
+      doneLink.classList.toggle("hidden", !done)
+    }
+
+    function setLoginLabel(label) {
+      const labelElement = loginButton.querySelector("span")
+      if (labelElement) labelElement.textContent = label
+    }
+
+    function hideCode() {
+      codeElement.classList.add("hidden")
+      codeValueElement.textContent = ""
+      loginUrl = null
+    }
+
+    function showError(message) {
+      stopPolling()
+      hideCode()
+      errorElement.textContent = message
+      errorElement.classList.remove("hidden")
+      setLoginLabel("Try Again")
+      loginButton.classList.remove("hidden")
+      setState({
+        badge: "Needs attention",
+        icon: "fa-solid fa-triangle-exclamation",
+        title: "Login needs attention",
+        detail: "Pinokio could not complete the GitHub login."
+      })
+    }
+
+    function clearError() {
+      errorElement.textContent = ""
+      errorElement.classList.add("hidden")
+      loginButton.classList.add("hidden")
+    }
+
+    function stopPolling() {
+      if (pollTimer) {
+        clearInterval(pollTimer)
+        pollTimer = null
+      }
+    }
+
+    // A login is saved. If a GH_TOKEN in the environment wins over it, say so.
+    function showConnected(status) {
+      stopPolling()
+      clearError()
+      hideCode()
+      const who = status.login ? ` as ${status.login}` : ""
+      setState({
+        badge: status.source === "pinokio" ? "Connected" : "Overridden",
+        icon: status.source === "pinokio" ? "fa-solid fa-circle-check" : "fa-solid fa-triangle-exclamation",
+        title: status.source === "pinokio" ? "GitHub connected" : "Pinokio login saved, but not in use",
+        detail: status.source === "pinokio"
+          ? `Pinokio is signed in${who}. Git and gh in Pinokio shells use this login.`
+          : `Pinokio saved the login${who}, but a GH_TOKEN in your environment overrides it for git and gh in Pinokio shells.`,
+        done: true
+      })
+    }
+
+    function showWaiting(session) {
+      loginUrl = session.verification_uri || "https://github.com/login/device"
+      codeHrefElement.href = loginUrl
+      codeHrefElement.textContent = loginUrl.replace(/^https?:\/\//, "")
+      codeValueElement.textContent = session.user_code || ""
+      codeElement.classList.remove("hidden")
+      setState({
+        badge: "Waiting",
+        icon: "fa-solid fa-circle-notch fa-spin",
+        title: "Authorize GitHub",
+        detail: "Use the button to copy the code and open GitHub, then approve the login there. Keep this page open while Pinokio waits."
+      })
+    }
+
+    async function postJSON(url, body = {}) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      })
+      return res.json()
+    }
+
+    async function fetchStatus() {
+      return fetch(STATUS_URL, { cache: "no-store" }).then((res) => res.json())
+    }
+
+    async function pollLoginStatus() {
+      if (polling) return
+      polling = true
+      let status
+      try {
+        status = await fetchStatus()
+      } catch (_) {
+        return
+      } finally {
+        polling = false
+      }
+      if (status.saved) {
+        showConnected(status)
+        return
+      }
+      const session = status.session
+      if (session && session.status === "error") {
+        showError(session.error || "GitHub login failed.")
+      }
+    }
+
+    function startPolling() {
+      stopPolling()
+      pollTimer = setInterval(pollLoginStatus, POLL_INTERVAL)
+    }
+
+    async function copyAndOpen() {
+      if (!loginUrl) return
+      let copied = false
+      const value = codeValueElement.textContent.trim()
+      if (value) {
+        try {
+          await navigator.clipboard.writeText(value)
+          copied = true
+        } catch (_) {}
+      }
+      // The Electron app opens the system browser; a browser client opens its own tab.
+      if (document.body.dataset.agent === "electron") {
+        await fetch("/pinokio/open", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: loginUrl, surface: "browser" })
+        }).catch(() => {})
+      } else {
+        window.open(loginUrl, "_blank", "noopener")
+      }
+      openButton.querySelector("span").textContent = copied ? "Copied and Opened" : "Opened"
+      setTimeout(() => {
+        openButton.querySelector("span").textContent = "Copy and Open GitHub"
+      }, 1500)
+    }
+
+    async function startLogin() {
+      stopPolling()
+      clearError()
+      hideCode()
+      setState({
+        badge: "Preparing",
+        icon: "fa-solid fa-circle-notch fa-spin",
+        title: "Preparing GitHub",
+        detail: "Pinokio is requesting a GitHub device code."
+      })
+
+      let response
+      try {
+        response = await postJSON(START_URL)
+      } catch (error) {
+        showError(error.message)
+        return
+      }
+      if (response.error || response.status === "error") {
+        showError(response.error || "Unknown GitHub login error.")
+        return
+      }
+      if (!response.login || !response.login.user_code) {
+        showError("GitHub did not return a device code.")
+        return
+      }
+      showWaiting(response.login)
+      startPolling()
+    }
+
+    openButton.addEventListener("click", copyAndOpen)
+    loginButton.addEventListener("click", startLogin)
+
+    window.addEventListener("load", async () => {
+      try {
+        const status = await fetchStatus()
+        if (status.saved) {
+          showConnected(status)
+          return
+        }
+        if (status.session && status.session.status === "pending") {
+          clearError()
+          showWaiting(status.session)
+          startPolling()
+          return
+        }
+        startLogin()
+      } catch (error) {
+        showError(error.message)
+      }
+    })
+  </script>
+  <%- include('partials/app_common_scripts') %>
+</body>
+</html>

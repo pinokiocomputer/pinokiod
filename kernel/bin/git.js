@@ -5,9 +5,9 @@ const semver = require('semver')
 const { rimraf } = require('rimraf')
 const path = require("path")
 class Git {
-  description = "Installs Git, Git LFS, Git Credential Manager, and GitHub CLI in the Pinokio environment."
+  description = "Installs Git, Git LFS, and GitHub CLI in the Pinokio environment."
   cmd() {
-    const packages = '"git>=2.51.0" git-lfs git-credential-manager=2.7.3 gh=2.82.1'
+    const packages = '"git>=2.51.0" git-lfs gh=2.82.1'
     if (this.kernel.platform === "darwin") {
       return packages
     } else if (this.kernel.platform === "win32") {
@@ -20,6 +20,10 @@ class Git {
     console.log("GIT install")
     if (this.kernel.platform === "win32") {
       await this.kernel.bin.exec({ message: "conda remove git-bash" }, ondata)
+    }
+    // Existing installs: drop Git Credential Manager (.NET). Pinokio now stores the GitHub login itself.
+    if (this.hasGcm()) {
+      await this.kernel.bin.exec({ message: "conda remove -y git-credential-manager" }, ondata)
     }
     await this.kernel.bin.exec({
       message: [
@@ -41,16 +45,23 @@ class Git {
         return false 
       }
     }
+    // A leftover Git Credential Manager means this install predates the Pinokio GitHub login: reinstall to remove it.
+    if (this.hasGcm()) {
+      return false
+    }
     if (this.kernel.platform === "darwin") {
-      return this.kernel.bin.installed.conda && this.kernel.bin.installed.conda.has("git") && this.kernel.bin.installed.conda.has("git-credential-manager") && this.kernel.bin.installed.conda.has("gh")
+      return this.kernel.bin.installed.conda && this.kernel.bin.installed.conda.has("git") && this.kernel.bin.installed.conda.has("gh")
     } else if (this.kernel.platform === "win32") {
-      return this.kernel.bin.installed.conda && this.kernel.bin.installed.conda.has("git") && this.kernel.bin.installed.conda.has("git-credential-manager") && this.kernel.bin.installed.conda.has("gh") && this.kernel.bin.installed.conda.has("m2-base")
+      return this.kernel.bin.installed.conda && this.kernel.bin.installed.conda.has("git") && this.kernel.bin.installed.conda.has("gh") && this.kernel.bin.installed.conda.has("m2-base")
     } else {
-      return this.kernel.bin.installed.conda && this.kernel.bin.installed.conda.has("git") && this.kernel.bin.installed.conda.has("git-credential-manager") && this.kernel.bin.installed.conda.has("gh")
+      return this.kernel.bin.installed.conda && this.kernel.bin.installed.conda.has("git") && this.kernel.bin.installed.conda.has("gh")
     }
   }
+  hasGcm() {
+    return Boolean(this.kernel.bin.installed.conda && this.kernel.bin.installed.conda.has("git-credential-manager"))
+  }
   async uninstall(req, ondata) {
-    await this.kernel.bin.exec({ message: "conda remove git git-credential-manager gh" }, ondata)
+    await this.kernel.bin.exec({ message: "conda remove git gh" }, ondata)
   }
   env() {
     let gitconfig_path = path.resolve(this.kernel.homedir, "gitconfig")

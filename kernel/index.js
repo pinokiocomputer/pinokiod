@@ -38,6 +38,7 @@ const Procs = require('./procs')
 const Anywhere = require('./anywhere')
 const Peer = require('./peer')
 const Git = require('./git')
+const GithubAuth = require('./github_auth')
 const Vault = require('./vault')
 const Connect = require('./connect')
 const Favicon = require('./favicon')
@@ -1131,6 +1132,8 @@ class Kernel {
     this.peer = new Peer(this)
     await this.peer.initialize(this)
     this.git = new Git(this)
+    if (this.githubAuth) this.githubAuth.cancelLogin() // re-init: a login still polling must not write later
+    this.githubAuth = new GithubAuth(this)
 
 //    if (home) {
 //      this.homedir = home

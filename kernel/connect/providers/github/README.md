@@ -1,4 +1,4 @@
-When you log into GitHub here, Git Credential Manager stores the login for the git installed within Pinokio.
+When you log into GitHub here, Pinokio stores the login for the git installed within Pinokio.
 
 Logging into GitHub lets you do things like:
 

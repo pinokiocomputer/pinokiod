@@ -22,6 +22,7 @@ async function withTempHome(fn) {
 function createKernel(homedir) {
   return {
     homedir,
+    platform: process.platform,
     path: (...parts) => path.resolve(homedir, ...parts),
   }
 }
@@ -30,43 +31,60 @@ function githubCredentialSection(config) {
   return config['credential "https://github'] && config['credential "https://github']['com"']
 }
 
-test('Git defaults configure Git Credential Manager for new Pinokio gitconfig files', async () => {
+test('Git defaults point new Pinokio gitconfig files at the GitHub CLI credential helper', async () => {
   await withTempHome(async (homedir) => {
-    const git = new KernelGit(createKernel(homedir))
+    const kernel = createKernel(homedir)
+    const git = new KernelGit(kernel)
 
     await git.ensureDefaults()
 
-    const config = ini.parse(await fs.readFile(path.join(homedir, 'gitconfig'), 'utf8'))
-    assert.equal(config.credential.helper, 'manager')
-    assert.equal(config.credential.gitHubAuthModes, 'oauth')
-    assert.equal(config.credential.namespace, 'pinokio')
-    assert.equal(githubCredentialSection(config).helper, 'manager')
-    assert.equal(githubCredentialSection(config).provider, 'github')
+    const content = await fs.readFile(path.join(homedir, 'gitconfig'), 'utf8')
+    assert.doesNotMatch(content, /manager/)
+    const config = ini.parse(content)
+    assert.equal(config.credential, undefined)
+    assert.equal(githubCredentialSection(config).helper, '!gh auth git-credential')
+    assert.equal(githubCredentialSection(config).provider, undefined)
+    const { stdout } = await execFileAsync('git', ['config', '--file', path.join(homedir, 'gitconfig'), '--get', 'credential.https://github.com.helper'])
+    assert.equal(stdout.trim(), '!gh auth git-credential')
   })
 })
 
-test('Git defaults migrate the legacy gh GitHub helper to Git Credential Manager', async () => {
+test('Git defaults migrate Git Credential Manager settings to the GitHub CLI helper', async () => {
   await withTempHome(async (homedir) => {
     await fs.writeFile(path.join(homedir, 'gitconfig'), [
+      '[credential]',
+      '  helper = manager',
+      '  gitHubAuthModes = oauth',
+      '  namespace = pinokio',
       '[credential "https://github.com"]',
-      '  helper = !gh auth git-credential',
+      '  helper = manager',
+      '  provider = github',
       '[user]',
       '  name = custom',
       '  email = custom@example.test',
       '',
     ].join('\n'))
-    const git = new KernelGit(createKernel(homedir))
+    const kernel = createKernel(homedir)
+    const git = new KernelGit(kernel)
 
     await git.ensureDefaults()
 
-    const config = ini.parse(await fs.readFile(path.join(homedir, 'gitconfig'), 'utf8'))
-    assert.equal(config.credential.helper, 'manager')
-    assert.equal(config.credential.gitHubAuthModes, 'oauth')
-    assert.equal(config.credential.namespace, 'pinokio')
-    assert.equal(githubCredentialSection(config).helper, 'manager')
-    assert.equal(githubCredentialSection(config).provider, 'github')
+    const content = await fs.readFile(path.join(homedir, 'gitconfig'), 'utf8')
+    assert.doesNotMatch(content, /manager/)
+    assert.doesNotMatch(content, /gitHubAuthModes/)
+    const config = ini.parse(content)
+    assert.equal(config.credential, undefined)
+    assert.equal(githubCredentialSection(config).helper, '!gh auth git-credential')
+    assert.equal(githubCredentialSection(config).provider, undefined)
     assert.equal(config.user.name, 'custom')
     assert.equal(config.user.email, 'custom@example.test')
+
+    // running again leaves the file untouched
+    const before = await fs.stat(path.join(homedir, 'gitconfig'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await git.ensureDefaults()
+    const after = await fs.stat(path.join(homedir, 'gitconfig'))
+    assert.equal(after.mtimeMs, before.mtimeMs)
   })
 })
 
@@ -100,17 +118,18 @@ test('Git defaults reset credential sections to built-in defaults before Git rea
         '  email = custom@example.test',
         '',
       ].join('\n'))
-      const git = new KernelGit(createKernel(caseHome))
+      const kernel = createKernel(caseHome)
+      const git = new KernelGit(kernel)
 
       await git.ensureDefaults()
 
       const content = await fs.readFile(gitconfigPath, 'utf8')
-      assert.doesNotMatch(content, /git-credential/i)
+      assert.doesNotMatch(content, /custom-helper|gh\.exe|Any Folder/)
       const { stdout } = await execFileAsync('git', ['config', '--file', gitconfigPath, '--list'])
-      assert.match(stdout, /credential\.helper=manager/)
-      assert.match(stdout, /credential\.githubauthmodes=oauth/)
-      assert.match(stdout, /credential\.namespace=pinokio/)
-      assert.match(stdout, /credential\.https:\/\/github\.com\.helper=manager/)
+      assert.match(stdout, /credential\.https:\/\/github\.com\.helper=!gh auth git-credential$/m)
+      assert.doesNotMatch(stdout, /^credential\.helper=/m)
+      assert.doesNotMatch(stdout, /credential\.githubauthmodes/)
+      assert.doesNotMatch(stdout, /credential\.namespace/)
       assert.doesNotMatch(stdout, /credential\.https:\/\/gist\.github\.com/)
       assert.doesNotMatch(stdout, /credential\.https:\/\/enterprise\.example/)
       const config = ini.parse(content)
@@ -120,7 +139,7 @@ test('Git defaults reset credential sections to built-in defaults before Git rea
   })
 })
 
-test('Git isomorphic auth callback returns GCM credentials for GitHub URLs', async () => {
+test('Git isomorphic auth callback returns stored credentials for GitHub URLs', async () => {
   const git = new KernelGit(createKernel('/tmp/pinokio'))
   let requestedUrl = ''
   git.getCredentialForUrl = async (url) => {
@@ -140,7 +159,7 @@ test('Git isomorphic auth callback returns GCM credentials for GitHub URLs', asy
   })
 })
 
-test('Git isomorphic auth callback stays anonymous when GCM has no credential', async () => {
+test('Git isomorphic auth callback stays anonymous when no credential is stored', async () => {
   const git = new KernelGit(createKernel('/tmp/pinokio'))
   git.getCredentialForUrl = async () => null
 

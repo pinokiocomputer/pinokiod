@@ -155,7 +155,7 @@
   const connectionLabel = isGithubConnected ? "Connected" : "Not connected";
   const connectionIcon = isGithubConnected ? "fa-solid fa-circle-check" : "fa-regular fa-circle";
   const connectionDetail = isGithubConnected
-    ? "Git Credential Manager is ready for GitHub operations inside Pinokio."
+    ? "Git and gh inside Pinokio use this login for GitHub operations."
     : "Connect GitHub to clone private repositories and publish from Pinokio.";
 %>
 <body class="<%= theme %> main-sidebar-page task-launcher-page task-page setup-page github-page" data-agent="<%= agent %>" data-page="github-config">
@@ -172,7 +172,7 @@
             <p class="task-description">Connect GitHub for private repositories and publishing, then set the identity Git writes on commits.</p>
             <div class="task-badge-row task-header-badges">
               <span class="task-badge <%= isGithubConnected ? 'task-badge-accent' : 'task-badge-neutral' %>"><%= connectionLabel %></span>
-              <span class="task-badge task-badge-neutral">Git Credential Manager</span>
+              <span class="task-badge task-badge-neutral">GitHub device login</span>
               <span class="task-badge task-badge-neutral">~/pinokio/gitconfig</span>
             </div>
           </div>
