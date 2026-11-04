@@ -42,6 +42,8 @@ const MOBILE_OS = new Set(['ios', 'ipados', 'android'])
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+const unowned = () => Object.assign(new Error('Cannot verify ownership of tailscaled; its process and PID record were preserved.'), { code: 'ERR_ANYWHERE_UNOWNED' })
+
 class Anywhere {
   constructor(kernel) {
     this.kernel = kernel
@@ -356,6 +358,12 @@ class Anywhere {
   }
   ownedPid(inspection, command) {
     command = command.trim()
+    if (!command) {
+      // No identity (Windows gives none for an elevated process): unknown, not unrelated.
+      try { process.kill(inspection.pid, 0) }
+      catch (e) { if (e.code === 'ESRCH') return null }
+      throw unowned()
+    }
     let expected = [this.binPath(), ...this.daemonArgs()].join(' ')
     if (this.platform === 'win32') {
       command = command.replace(/"/g, '').toLowerCase()
@@ -391,7 +399,7 @@ class Anywhere {
     if (this.featureQuery) await this.featureQuery.catch(() => {})
     const pid = this.child && this.child.exitCode === null ? this.child.pid : await this.readPid()
     if (pid) process.kill(pid, 'SIGTERM')
-    else if (await this.daemonAlive()) throw Object.assign(new Error('Cannot verify ownership of tailscaled; its process and PID record were preserved.'), { code: 'ERR_ANYWHERE_UNOWNED' })
+    else if (await this.daemonAlive()) throw unowned()
     const deadline = Date.now() + 5000
     while ((this.child && this.child.exitCode === null) || (pid && await this.readPid()) || await this.daemonAlive()) {
       if (Date.now() >= deadline) throw new Error('tailscaled did not stop; its state and PID record were preserved.')

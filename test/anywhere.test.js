@@ -1723,3 +1723,29 @@ test('a replaced CLI client has its own pending status query and ignores the for
   assert.equal(anywhere.lastStatus.BackendState, 'Running')
   assert.equal(anywhere.statusQuery, null)
 })
+
+test('a PID whose identity cannot be read is unknown, not unrelated', { skip: process.platform === 'win32' && 'uses /usr/bin/true' }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-anywhere-'))
+  const idle = spawnIdle()
+  try {
+    const anywhere = new Anywhere(fakeKernel(tmp))
+    await anywhere.saveConfig({ enabled: true })
+    fs.mkdirSync(anywhere.stateDir(), { recursive: true })
+    fs.writeFileSync(anywhere.pidPath(), String(idle.child.pid))
+    // inspection answers with an empty command line, as Windows does for an elevated process
+    const inspect = anywhere.pidInspection.bind(anywhere)
+    anywhere.pidInspection = () => { const i = inspect(); return i && { ...i, file: '/usr/bin/true', args: [] } }
+    anywhere.client = () => ({ ping: async () => false })   // and the daemon endpoint is unreachable
+    await assert.rejects(() => anywhere.stop(), /Cannot verify ownership/)
+    await assert.rejects(() => anywhere.start(), /Cannot verify ownership/)
+    assert.throws(() => anywhere.killSync(), /Cannot verify ownership/)   // shutdown logs this and moves on
+    process.kill(idle.child.pid, 0)
+    assert.equal(fs.readFileSync(anywhere.pidPath(), 'utf8'), String(idle.child.pid), 'the record stays while the process lives')
+    idle.child.kill('SIGKILL')
+    assert.equal(await idle.exited(), true)
+    assert.equal(await anywhere.readPid(), null, 'a gone process is gone')
+  } finally {
+    idle.child.kill('SIGKILL')
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
