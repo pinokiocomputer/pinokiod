@@ -18,7 +18,7 @@ class Git {
   }
   async install(req, ondata) {
     console.log("GIT install")
-    if (this.kernel.platform === "win32") {
+    if (this.kernel.platform === "win32" && this.kernel.bin.installed.conda?.has("git-bash")) {
       await this.kernel.bin.exec({ message: "conda remove git-bash" }, ondata)
     }
     // Existing installs: drop Git Credential Manager (.NET). Pinokio now stores the GitHub login itself.
