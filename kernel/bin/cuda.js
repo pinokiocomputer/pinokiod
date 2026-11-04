@@ -64,13 +64,15 @@ class Cuda {
       await fs.promises.writeFile(script, filtered.join(eol))
     }
   }
-  async stashActivationScripts() {
+  async stashActivationScripts({ strict = false } = {}) {
     if (this.kernel.platform !== "win32") {
       return
     }
     const folder = this.kernel.bin.path("miniforge/etc/conda/activate.d")
     const stash = path.resolve(folder, "pinokio")
-    await fs.promises.mkdir(stash, { recursive: true }).catch(() => {})
+    await fs.promises.mkdir(stash, { recursive: true }).catch((e) => {
+      if (strict) throw e
+    })
     const scripts = [
       "~cuda-nvcc_activate.bat",
       "vs2019_compiler_vars.bat",
@@ -84,9 +86,12 @@ class Cuda {
           break
         } catch (e) {
           if (e && e.code === "EEXIST") {
-            await fs.promises.rm(src).catch(() => {})
+            await fs.promises.rm(src).catch((e) => {
+              if (strict) throw e
+            })
             break
           }
+          if (strict && e.code !== "ENOENT") throw e
         }
       }
     }
@@ -95,19 +100,32 @@ class Cuda {
   async install(req, ondata) {
     if (this.kernel.gpu === "nvidia") {
       if (this.kernel.platform === "win32") {
-        await this.kernel.bin.exec({
-          message: [
-            "conda clean -y --all",
-            "conda install -y cudnn libzlib-wapi -c conda-forge",
-          ]
-        }, ondata)
-        await this.kernel.bin.exec({
-          message: [
-            "conda clean -y --all",
-            "conda install -y nvidia/label/cuda-12.8.1::cuda conda-forge::cuda-cccl"
-          ]
-        }, ondata)
-        await this.stashActivationScripts()
+        const prefix = this.kernel.bin.path("miniforge")
+        // Resolve from the managed working directory without shell-escaping home.
+        const conda = ".\\Scripts\\conda.exe"
+        // conda.bat reactivates after install, before we can stash newly added
+        // compiler hooks. Use the executable without activating base first.
+        for (const packages of [
+          ["cudnn", "libzlib-wapi", "-c", "conda-forge"],
+          ["nvidia/label/cuda-12.8.1::cuda", "conda-forge::cuda-cccl"],
+        ]) {
+          try {
+            const result = await this.kernel.bin.exec({
+              path: prefix,
+              conda: { skip: true },
+              message: [
+                { _: [conda, "clean", "-y", "--all"] },
+                { _: [conda, "install", "-y", "--prefix", ".", ...packages] },
+              ],
+            }, ondata)
+            if (result?.error?.length) {
+              throw new Error("CUDA dependency installation failed.")
+            }
+          } finally {
+            // Failed transactions can also leave activation scripts behind.
+            await this.stashActivationScripts({ strict: true })
+          }
+        }
       } else {
         await this.kernel.bin.exec({
           message: [
