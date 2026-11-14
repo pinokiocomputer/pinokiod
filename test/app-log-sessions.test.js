@@ -193,6 +193,35 @@ test('app log sessions attach child launches from the current backend execution 
   })
 })
 
+test('finishing an old log session preserves replacement mappings after an asynchronous load', async () => {
+  await withSessionFixture(async ({ sessions, scriptPath, readManifest }) => {
+    const request = { path: scriptPath('start.js'), id: `${scriptPath('start.js')}?cwd=fixture` }
+    const old = await sessions.startRun(request)
+    let release
+    let started
+    const barrier = new Promise(resolve => { release = resolve })
+    const loading = new Promise(resolve => { started = resolve })
+    const loadSession = sessions.loadSession.bind(sessions)
+    sessions.loadSession = async (appRoot, sessionId) => {
+      if (sessionId === old.session_id) {
+        started()
+        await barrier
+      }
+      return loadSession(appRoot, sessionId)
+    }
+    const finishing = sessions.finishRun(request, { internal_completion: true })
+    await loading
+    const replacement = await sessions.startRun(request)
+    release()
+    await finishing
+
+    assert.strictEqual(sessions.activeRun({ id: request.id }), replacement)
+    assert.strictEqual(sessions.activeRun({ path: request.path }), replacement)
+    assert.ok((await readManifest(old.session_id)).runs[0].ended_at)
+    assert.equal((await readManifest(replacement.session_id)).runs[0].ended_at, null)
+  })
+})
+
 test('app log sessions keep same opaque session ids isolated by app root', async () => {
   await withSessionFixture(async ({ apiRoot, appRoot, kernel, scriptPath, readManifest }) => {
     const otherRoot = path.join(apiRoot, 'other')

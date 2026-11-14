@@ -378,7 +378,7 @@ class AppLogSessions {
     run.ended_at = endedAt
     session.updated_at = endedAt
     for (const key of this.requestKeys({ ...requestOrRun, path: run.scriptPath })) {
-      this.activeRunsByKey.delete(key)
+      if (this.activeRunsByKey.get(key) === run) this.activeRunsByKey.delete(key)
     }
     await this.persistSession(session)
 
