@@ -1,6 +1,12 @@
 <%
   const sidebarSelected = (typeof selected !== "undefined" && selected) ? String(selected) : "";
 %>
+<link rel="stylesheet" href="/agent-bar.css">
+<script src="/agent-bar.js" data-agent-bar="true"></script>
+<link rel="stylesheet" href="/agent-bar-panel.css">
+<script src="/agent-bar-panel.js" data-agent-bar-panel="true"></script>
+<link rel="stylesheet" href="/agent-bar-attach.css">
+<script src="/agent-bar-attach.js" data-agent-bar-attach="true"></script>
 <button type="button" class="main-sidebar-mobile-toggle" data-main-sidebar-toggle aria-label="Open navigation" aria-expanded="false">
   <i class="fa-solid fa-bars" aria-hidden="true"></i>
 </button>
@@ -376,3 +382,4 @@
     sync();
   })();
 </script>
+<script>window.PinokioAgentBar && window.PinokioAgentBar.mount()</script>

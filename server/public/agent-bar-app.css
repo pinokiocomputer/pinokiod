@@ -1,0 +1,359 @@
+/* Agent bar on app pages (see agent-bar-app.js).
+   - the app card (icon, name, Disk/CPU/RAM) sits at the top of the left sidebar
+   - "News" (the Feed panel's button) is a row at the bottom of that card
+   - the top navbar holds the "Ask AI about <app>" bar */
+/* App page: the app block (icon column + name + Disk/CPU/RAM), moved from the
+   navbar to the top of the app sidebar */
+#app-sidebar .agent-bar-app-identity {
+  flex: 0 0 auto;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  row-gap: 1px;
+  align-items: center;
+  box-sizing: border-box;
+  width: auto;
+  max-width: none;
+  height: auto;
+  min-height: 0;
+  margin: 0 0 8px;
+  padding: 8px;
+  border-radius: 10px;
+  overflow: visible;
+}
+#app-sidebar .agent-bar-app-identity .app-header-identity-separator,
+#app-sidebar .agent-bar-app-identity .app-header-identity-icon {
+  display: none;
+}
+/* the info root contributes its children (icon button, name button) straight to the grid */
+#app-sidebar .agent-bar-app-identity .app-header-info {
+  display: contents;
+}
+.agent-bar-app-icon {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+}
+body.dark .agent-bar-app-icon {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+}
+.agent-bar-app-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+}
+#app-sidebar .agent-bar-app-identity .app-header-info-trigger {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  justify-self: start;
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 22px;
+  margin: 0 0 0 -6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+#app-sidebar .agent-bar-app-identity .app-header-identity-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 14px;
+  line-height: 18px;
+}
+#app-sidebar .agent-bar-app-identity .resource-usage {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+}
+#app-sidebar .agent-bar-app-identity .resource-usage-trigger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 8px;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 0 -6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  text-align: left;
+}
+/* both popovers open under the whole block, left-aligned with it, and are
+   positioned by agent-bar.js so the sidebar cannot clip them */
+#app-sidebar .agent-bar-app-identity .app-header-info-popover {
+  position: fixed;
+  right: auto;
+  margin: 0;
+  cursor: default;
+}
+/* One card: the whole block is one click target; app info and the resource
+   switches live in the same popover */
+#app-sidebar .agent-bar-app-card {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+#app-sidebar .agent-bar-app-card:hover {
+  border-color: rgba(15, 23, 42, 0.22);
+  background: #ffffff;
+}
+body.dark #app-sidebar .agent-bar-app-card:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+}
+#app-sidebar .agent-bar-app-card .agent-bar-app-icon,
+#app-sidebar .agent-bar-app-card .app-header-info-trigger,
+#app-sidebar .agent-bar-app-card .resource-usage-trigger {
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+#app-sidebar .agent-bar-app-card .agent-bar-app-icon {
+  background: #ffffff;
+}
+body.dark #app-sidebar .agent-bar-app-card .agent-bar-app-icon {
+  background: rgba(255, 255, 255, 0.06);
+}
+#app-sidebar .agent-bar-app-card .resource-usage-trigger::after {
+  display: none;
+}
+.agent-bar-app-stats {
+  pointer-events: auto;
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 8px;
+  font: 700 11px/14px system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: rgba(15, 23, 42, 0.62);
+}
+body.dark .agent-bar-app-stats {
+  color: rgba(250, 250, 250, 0.66);
+}
+.agent-bar-app-stats i {
+  display: none;
+}
+/* the real resource block, now a section of the one popover */
+.agent-bar-merged-resource-root {
+  display: block;
+  position: static;
+  margin: 10px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+body.dark .agent-bar-merged-resource-root {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+#app-sidebar .agent-bar-app-card .agent-bar-merged-resource-root > .resource-usage-trigger {
+  display: none !important;
+}
+#app-sidebar .agent-bar-app-card:focus {
+  outline: none;
+}
+.agent-bar-merged-resources.resource-usage-popover,
+.agent-bar-merged-resources.resource-usage-popover.hidden {
+  position: static;
+  display: block !important;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+/* the popover now sits over page content, so it needs a solid surface */
+#app-sidebar .agent-bar-app-card .app-header-info-popover {
+  background: #ffffff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  opacity: 1;
+}
+body.dark #app-sidebar .agent-bar-app-card .app-header-info-popover {
+  background: #131315;
+}
+.agent-bar__lead {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 2px 0 8px;
+  color: var(--agent-bar-muted);
+  -webkit-mask-size: 16px 16px;
+  mask-size: 16px 16px;
+}
+/* News: a strip attached to the bottom of the app card */
+#app-sidebar .agent-bar-app-card {
+  grid-template-rows: auto auto auto;
+}
+.agent-bar-feed-row {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin: 8px -8px -8px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 0 0 9px 9px;
+  background: transparent;
+  color: #111827;
+  font: 600 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.agent-bar-feed-row:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+.agent-bar-feed-row.selected {
+  background: rgba(15, 23, 42, 0.07);
+}
+.agent-bar-feed-row > i {
+  width: 14px;
+  font-size: 11px;
+  color: rgba(55, 65, 81, 0.86);
+  text-align: center;
+}
+.agent-bar-feed-row > .agent-bar-feed-chevron {
+  width: auto;
+  margin-left: auto;
+  font-size: 9px;
+  color: rgba(55, 65, 81, 0.5);
+  transition: transform 120ms ease, color 120ms ease;
+}
+.agent-bar-feed-row:hover > .agent-bar-feed-chevron,
+.agent-bar-feed-row.selected > .agent-bar-feed-chevron {
+  color: rgba(17, 24, 39, 0.9);
+  transform: translateX(1px);
+}
+/* Panel open: the chevron points back the other way (clicking closes it). */
+.agent-bar-feed-row.selected > .agent-bar-feed-chevron {
+  transform: rotate(180deg);
+}
+.agent-bar-feed-row.selected:hover > .agent-bar-feed-chevron {
+  transform: rotate(180deg) translateX(1px);
+}
+body.dark .agent-bar-feed-row {
+  border-top-color: rgba(255, 255, 255, 0.1);
+  color: rgba(250, 250, 250, 0.96);
+}
+body.dark .agent-bar-feed-row:hover,
+body.dark .agent-bar-feed-row.selected {
+  background: rgba(255, 255, 255, 0.08);
+}
+body.dark .agent-bar-feed-row > i {
+  color: rgba(161, 161, 170, 0.92);
+}
+body.dark .agent-bar-feed-row > .agent-bar-feed-chevron {
+  color: rgba(161, 161, 170, 0.6);
+}
+body.dark .agent-bar-feed-row:hover > .agent-bar-feed-chevron,
+body.dark .agent-bar-feed-row.selected > .agent-bar-feed-chevron {
+  color: rgba(250, 250, 250, 0.96);
+}
+
+/* Before the page is rearranged (see PENDING_CLASS in agent-bar-app.js), the parts
+   of the top bar that are about to move or be replaced are not drawn. */
+html.agent-bar-app-pending header.navheader h1 > .app-header-identity,
+html.agent-bar-app-pending header.navheader #ask-ai-tab,
+html.agent-bar-app-pending header.navheader #community-toggle {
+  visibility: hidden !important;
+}
+/* While the app-page bar is active, the two navbar buttons it replaces are hidden
+   (they stay in the page; the News row and the bar use them). */
+html.agent-bar-app header.navheader #ask-ai-tab,
+html.agent-bar-app header.navheader #community-toggle {
+  display: none !important;
+}
+
+/* ---- Phones (the app page's own phone layout, see followLayout in agent-bar-app.js) ----
+   The page's strip (logo, app name) is at the bottom there. With the bar it is
+   the top bar instead, as on the home page on phones: the logo, which opens the
+   menu, and the bar. The app's name and stats are the card at the top of that
+   menu. */
+html.agent-bar-app-phone {
+  --agent-bar-app-strip: calc(46px + env(safe-area-inset-top));
+  /* nothing is at the bottom any more: what the page keeps clear of it reaches the edge */
+  --mobile-bottom-bar-height: 0px;
+}
+html.agent-bar-app-phone .mobile-bottom-nav {
+  order: -1;
+  top: 0;
+  bottom: auto;
+  margin-top: 0;
+  min-height: var(--agent-bar-app-strip);
+  padding: env(safe-area-inset-top) 8px 0;
+  border-top: 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.agent-bar-app-phone body.dark .mobile-bottom-nav {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+html.agent-bar-app-phone .mobile-bottom-nav__identity {
+  display: none;
+}
+html.agent-bar-app-phone .mobile-bottom-nav > .agent-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  margin: 0 2px 0 6px;
+}
+/* 16px text, so a phone does not zoom the page when the input is focused */
+html.agent-bar-app-phone .agent-bar .agent-bar__input {
+  font-size: 16px;
+}
+/* the menu and what dims the page behind it start under the top bar */
+html.agent-bar-app-phone body .appcanvas > aside,
+html.agent-bar-app-phone body.mobile-menu-open .mobile-menu-backdrop,
+html.agent-bar-app-phone body.mobile-menu-open .mobile-menu-fallback {
+  top: var(--agent-bar-app-strip);
+}
+html.agent-bar-app-phone body .appcanvas > aside {
+  padding-top: 12px;
+}
+/* the card's stats line keeps its own place (the menu gives every disk figure a side margin) */
+html.agent-bar-app-phone .appcanvas > aside .agent-bar-app-stats .disk-usage {
+  margin: 0;
+}
+/* the menu's own Ask AI and Feed rows: the bar and the card's News row do their job
+   (they stay in the page; News presses the Feed row) */
+html.agent-bar-app-phone .appcanvas > aside .mobile-nav-ask-ai,
+html.agent-bar-app-phone .appcanvas > aside .mobile-nav-community {
+  display: none !important;
+}

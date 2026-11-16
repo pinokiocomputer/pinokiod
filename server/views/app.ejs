@@ -8373,6 +8373,14 @@ body.dark .pinokio-custom-terminal-header {
   } catch (_) {}
 })()
 </script>
+<link rel="stylesheet" href="/agent-bar.css">
+<link rel="stylesheet" href="/agent-bar-app.css">
+<script src="/agent-bar.js" data-agent-bar="true"></script>
+<script src="/agent-bar-app.js" data-agent-bar-app="true"></script>
+<link rel="stylesheet" href="/agent-bar-panel.css">
+<script src="/agent-bar-panel.js" data-agent-bar-panel="true"></script>
+<link rel="stylesheet" href="/agent-bar-attach.css">
+<script src="/agent-bar-attach.js" data-agent-bar-attach="true"></script>
 </head>
 <%
   const appInfoRemoteUrl = typeof launcher_remote_url === "string" ? launcher_remote_url : ""
@@ -8764,6 +8772,7 @@ body.dark .pinokio-custom-terminal-header {
       </div>
     </div>
   </aside>
+  <script>window.PinokioAgentBarApp && window.PinokioAgentBarApp.mount({ mobileQuery: "(max-width: <%= appMobileBreakpointPx %>px)" })</script>
   <div class='appcanvas-resizer' id="appcanvas-resizer" role="separator" aria-orientation="vertical" aria-valuemin="140" aria-valuemax="560" aria-valuenow="150" tabindex="0" aria-label="Resize navigation sidebar"></div>
   <% } %>
   <% if (type === "run") { %>
@@ -18278,6 +18287,8 @@ document.addEventListener("DOMContentLoaded", () => {
     openWithAgent,
     openPicker,
     openWithUrl,
+    openShellTool,
+    redirectToPluginInstallIfNeeded,
     close: () => setOpen(false),
     isOpen: () => open
   }

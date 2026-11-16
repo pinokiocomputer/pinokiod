@@ -1,0 +1,142 @@
+/* Agent bar: attaching files (see agent-bar-attach.js). Uses the bar's own
+   colors, so light and dark follow agent-bar.css. */
+
+/* the paperclip: only while you are in the bar, never in Download */
+.agent-bar .agent-bar__attach {
+  display: none;
+  flex: none;
+  align-self: flex-end;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  font-size: 12px;
+}
+.agent-bar[data-engaged="true"]:not([data-item="download"]) .agent-bar__attach {
+  display: flex;
+}
+.agent-bar button.agent-bar__attach {
+  color: var(--agent-bar-muted);
+}
+.agent-bar button.agent-bar__attach:hover {
+  background: var(--agent-bar-chip);
+  color: var(--agent-bar-text);
+}
+.agent-bar button.agent-bar__attach:disabled {
+  opacity: 0.4;
+}
+
+/* what is attached: a row of the same box, under the prompt */
+.agent-bar .agent-bar__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  /* two rows of chips, then it scrolls */
+  max-height: 68px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 6px 10px 7px;
+  border-top: 1px solid var(--agent-bar-border);
+}
+.agent-bar .agent-bar__file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 3px 0 4px;
+  border-radius: 7px;
+  background: var(--agent-bar-chip);
+  font: 500 12px system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--agent-bar-text);
+}
+.agent-bar .agent-bar__file-thumb {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.agent-bar .agent-bar__file-icon {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--agent-bar-muted);
+}
+.agent-bar .agent-bar__file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-bar .agent-bar__file-x {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 10px;
+}
+.agent-bar button.agent-bar__file-x {
+  color: var(--agent-bar-muted);
+}
+.agent-bar button.agent-bar__file-x:hover {
+  background: var(--agent-bar-chip-hover);
+  color: var(--agent-bar-text);
+}
+.agent-bar button.agent-bar__file-x:disabled {
+  opacity: 0.4;
+}
+
+/* a file is being dragged over the page: the box says where it goes */
+.agent-bar .agent-bar__drop {
+  display: none;
+  position: absolute;
+  inset: -1px;
+  z-index: 2;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1.5px dashed var(--agent-bar-border-strong);
+  border-radius: 15px;
+  background: var(--agent-bar-surface);
+  font: 600 12px system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--agent-bar-muted);
+  pointer-events: none;
+}
+.agent-bar[data-drag="true"] .agent-bar__drop {
+  display: flex;
+}
+.agent-bar[data-drag-over="true"] .agent-bar__drop {
+  border-style: solid;
+  color: var(--agent-bar-text);
+  background: color-mix(in srgb, var(--agent-bar-surface) 88%, var(--agent-bar-text));
+}
+
+/* phones: one line of chips that scrolls sideways, so the box stays short */
+@media only screen and (max-width: 768px) {
+  .agent-bar .agent-bar__files {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .agent-bar .agent-bar__files::-webkit-scrollbar {
+    display: none;
+  }
+  .agent-bar .agent-bar__file {
+    flex: none;
+    max-width: 150px;
+  }
+}

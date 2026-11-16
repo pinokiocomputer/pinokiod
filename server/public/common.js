@@ -3785,8 +3785,63 @@ document.addEventListener("DOMContentLoaded", () => {
     tools: null,
     toolsPromise: null
   };
+  let agentBarLoad = null;
   initializeUniversalLauncherIntegration();
   initializeCreateLauncherIntegration();
+  initializeAgentBar();
+
+  // Agent bar (top navbar prompt input). All of it lives in /agent-bar.js and
+  // /agent-bar.css; this only loads them.
+  // A Pinokio page is either the top window or a pane of the layout shell (the
+  // page at "/", which shows every Pinokio page inside an iframe). Pages embedded
+  // anywhere else (inside an app page, for instance) do not get the bar.
+  function isAgentBarHostPage() {
+    if (window.top === window) {
+      return true;
+    }
+    try {
+      return Boolean(window.parent && window.parent !== window && window.parent.PinokioLayout);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function initializeAgentBar() {
+    if (!isAgentBarHostPage()) {
+      return;
+    }
+    if (document.querySelector('script[data-agent-bar]')) {
+      // the page already loaded it itself (early, from its own markup)
+      agentBarLoad = Promise.resolve(true);
+      return;
+    }
+    const target = document.head || document.documentElement;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = '/agent-bar.css';
+    target.appendChild(link);
+    const script = document.createElement('script');
+    script.src = '/agent-bar.js';
+    script.async = true;
+    script.dataset.agentBar = 'true';
+    agentBarLoad = new Promise((resolve) => {
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+    });
+    target.appendChild(script);
+  }
+
+  // Resolves true when the agent bar took a launcher request (a Create / Ask /
+  // Download button or a pre-filled ?universal link), false when the dialog should.
+  function openInAgentBar(defaults) {
+    if (!agentBarLoad) {
+      return Promise.resolve(false);
+    }
+    return agentBarLoad
+      .then(() => (window.PinokioAgentBar ? window.PinokioAgentBar.ready : null))
+      .then(() => Boolean(window.PinokioAgentBar && window.PinokioAgentBar.open(defaults)))
+      .catch(() => false);
+  }
 
   function initializeUniversalLauncherIntegration() {
     const defaults = parseUniversalLauncherDefaults();
@@ -3991,6 +4046,16 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function guardUniversalLauncher(api, defaults = null) {
+    // The agent bar takes the request when it is on screen (desktop). Otherwise
+    // (phones, pages without the bar) the dialog opens exactly as before.
+    openInAgentBar(defaults).then((handled) => {
+      if (!handled) {
+        showUniversalLauncherDialog(api, defaults);
+      }
+    });
+  }
+
+  function showUniversalLauncherDialog(api, defaults = null) {
     if (!api || typeof api.showModal !== 'function') {
       createLauncherDebugLog('guardUniversalLauncher aborted: api unavailable');
       return;

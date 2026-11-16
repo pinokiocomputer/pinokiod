@@ -1,0 +1,856 @@
+/* Agent bar: the prompt input in the top navbar (see agent-bar.js and, for app
+   pages, agent-bar-app.js).
+   The closed bar is all there is: an input, a small agent icon and a send arrow.
+   Nothing opens when you click into it. Menus open only from their own button,
+   and the folder name (Create app / Create plugin / Download) is the footer of
+   the same box. */
+.agent-bar {
+  --agent-bar-text: #111827;
+  --agent-bar-muted: rgba(55, 65, 81, 0.78);
+  --agent-bar-border: rgba(15, 23, 42, 0.16);
+  --agent-bar-border-strong: rgba(15, 23, 42, 0.45);
+  --agent-bar-surface: #ffffff;
+  --agent-bar-chip: rgba(15, 23, 42, 0.06);
+  --agent-bar-chip-hover: rgba(15, 23, 42, 0.1);
+  --agent-bar-primary-bg: var(--pinokio-chrome-accent-bg-light, rgba(15, 23, 42, 0.84));
+  --agent-bar-primary-fg: var(--pinokio-chrome-accent-fg-light, #c8a362);
+  --agent-bar-shadow: 0 12px 24px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  /* The field is 30px tall, the same as the header's own buttons. */
+  margin: 0 12px;
+  font: 400 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  color: var(--agent-bar-text);
+  -webkit-app-region: no-drag;
+}
+body.dark .agent-bar {
+  --agent-bar-text: rgba(250, 250, 250, 0.96);
+  --agent-bar-muted: rgba(161, 161, 170, 0.92);
+  --agent-bar-border: rgba(255, 255, 255, 0.16);
+  --agent-bar-border-strong: rgba(255, 255, 255, 0.45);
+  /* Lighter than the top bar, like Pinokio's other dark fields (the home search
+     box is 10% white on the same background); solid, because the box and its
+     menus also lie over the page. */
+  --agent-bar-surface: #323334;
+  --agent-bar-chip: rgba(255, 255, 255, 0.08);
+  --agent-bar-chip-hover: rgba(255, 255, 255, 0.14);
+  --agent-bar-primary-bg: var(--pinokio-chrome-accent-bg-dark, rgba(255, 255, 255, 0.1));
+  --agent-bar-primary-fg: var(--pinokio-chrome-accent-fg-dark, #c2b28a);
+  --agent-bar-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.agent-bar [hidden] {
+  display: none !important;
+}
+.agent-bar button {
+  font: inherit;
+  letter-spacing: 0;
+  color: var(--agent-bar-text);
+  cursor: pointer;
+}
+/* Pinokio colors hovered and focused buttons blue; the bar keeps its own color. */
+.agent-bar button:hover,
+.agent-bar button:focus,
+.agent-bar button:active {
+  color: var(--agent-bar-text);
+  outline: none;
+}
+.agent-bar button:disabled {
+  cursor: default;
+}
+.agent-bar__inner {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  /* The bar always takes one line of space in the header. The box itself is laid
+     over it, so it can grow downward over the page (long prompt, folder row). */
+  height: 30px;
+}
+
+/* Raised while a menu, the folder row or a message reaches below the top bar
+   (see syncRaise in the scripts), so page content stacked above the top bar,
+   such as the terminal page's terminal, cannot cover them. */
+header.navheader.agent-bar-raised {
+  z-index: 100000;
+}
+
+/* the box */
+.agent-bar__field {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10002;
+  box-sizing: border-box;
+  border: 1px solid var(--agent-bar-border);
+  /* Fully rounded at one line (half the 30px height); a fixed value, so the box
+     keeps the same corners when it grows. */
+  border-radius: 15px;
+  background: var(--agent-bar-surface);
+}
+.agent-bar[data-engaged="true"] .agent-bar__field {
+  border-color: var(--agent-bar-border-strong);
+}
+.agent-bar[data-tall="true"] .agent-bar__field {
+  box-shadow: var(--agent-bar-shadow);
+}
+.agent-bar__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 22px;
+  padding: 3px 4px;
+}
+.agent-bar__mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: url('/pinokio-mark.svg') center / 14px 14px no-repeat;
+  mask: url('/pinokio-mark.svg') center / 14px 14px no-repeat;
+}
+.agent-bar__caret {
+  font-size: 8px;
+  opacity: 0.6;
+}
+/* the mode chip (Ask / Create app / Create plugin / Download) */
+.agent-bar__scope {
+  flex: none;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--agent-bar-chip);
+  font-size: 12px;
+  font-weight: 600;
+}
+.agent-bar__scope:hover,
+.agent-bar__scope.is-open {
+  background: var(--agent-bar-chip-hover);
+}
+.agent-bar .agent-bar__input {
+  flex: 1 1 auto;
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  width: auto;
+  height: 22px;
+  min-height: 22px;
+  margin: 0;
+  padding: 1px 2px;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  resize: none;
+  overflow-y: hidden;
+  background: transparent;
+  color: var(--agent-bar-text);
+  font: 400 14px/20px system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.agent-bar .agent-bar__input::placeholder {
+  color: var(--agent-bar-muted);
+  opacity: 1;
+}
+/* app pages: how many sessions are running, only when there are any */
+.agent-bar__running {
+  flex: none;
+  align-self: flex-end;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.agent-bar .agent-bar__running {
+  color: var(--agent-bar-muted);
+}
+.agent-bar .agent-bar__running:hover,
+.agent-bar .agent-bar__running.is-open {
+  background: var(--agent-bar-chip);
+  color: var(--agent-bar-text);
+}
+.agent-bar__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3f9b1f;
+}
+/* the agent: one small icon */
+.agent-bar__agent {
+  flex: none;
+  align-self: flex-end;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 3px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+}
+.agent-bar__agent:hover,
+.agent-bar__agent.is-open {
+  background: var(--agent-bar-chip);
+}
+.agent-bar__agent-img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.agent-bar__agent-none {
+  width: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--agent-bar-muted);
+}
+/* send */
+.agent-bar__go {
+  flex: none;
+  align-self: flex-end;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--agent-bar-primary-bg);
+  font-size: 11px;
+}
+.agent-bar button.agent-bar__go,
+.agent-bar button.agent-bar__go:hover,
+.agent-bar button.agent-bar__go:focus,
+.agent-bar button.agent-bar__go:active {
+  color: var(--agent-bar-primary-fg);
+}
+.agent-bar__go.is-waiting {
+  opacity: 0.4;
+}
+
+/* footer of the same box: the folder name */
+.agent-bar__footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 14px;
+  border-top: 1px solid var(--agent-bar-border);
+}
+.agent-bar[data-footer="true"] .agent-bar__field {
+  box-shadow: var(--agent-bar-shadow);
+}
+.agent-bar__seg {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  margin-left: -6px;
+  border-radius: 8px;
+  background: var(--agent-bar-chip);
+}
+.agent-bar__seg-item {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+}
+.agent-bar__seg-item[aria-checked="true"] {
+  background: var(--agent-bar-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+  font-weight: 700;
+}
+.agent-bar__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-bar__name-label {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--agent-bar-text);
+}
+.agent-bar .agent-bar__name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--agent-bar-text);
+  font: 500 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.agent-bar .agent-bar__name-input::placeholder {
+  color: var(--agent-bar-muted);
+  font-weight: 400;
+  opacity: 1;
+}
+/* what the name will do: "Required", "Checking…", "Already exists", "✓ Creates api/x" */
+.agent-bar__name-status {
+  flex: none;
+  max-width: 55%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--agent-bar-muted);
+}
+.agent-bar__name-status[data-state="success"] {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #15803d;
+}
+.agent-bar__name-status[data-state="success"]::before {
+  content: "\2713  ";
+}
+.agent-bar__name-status[data-state="error"] {
+  color: #b91c1c;
+}
+body.dark .agent-bar__name-status[data-state="success"] {
+  color: #4ade80;
+}
+body.dark .agent-bar__name-status[data-state="error"] {
+  color: #f87171;
+}
+
+/* a message or progress, only when there is one */
+.agent-bar__note {
+  position: absolute;
+  top: calc(var(--agent-bar-field-h, 30px) + 6px);
+  left: 0;
+  right: 0;
+  z-index: 10001;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--agent-bar-border);
+  border-radius: 12px;
+  background: var(--agent-bar-surface);
+  box-shadow: var(--agent-bar-shadow);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--agent-bar-text);
+}
+.agent-bar__note[data-kind="error"] {
+  color: #b42318;
+}
+body.dark .agent-bar__note[data-kind="error"] {
+  color: #f97066;
+}
+.agent-bar__note-spinner {
+  margin-top: 2px;
+  color: var(--agent-bar-muted);
+}
+.agent-bar__note-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.agent-bar__note-label {
+  font-weight: 600;
+}
+.agent-bar__note-detail {
+  font-weight: 400;
+  color: var(--agent-bar-muted);
+}
+.agent-bar__note-label:empty,
+.agent-bar__note-detail:empty {
+  display: none;
+}
+.agent-bar__output {
+  flex: 1 1 100%;
+  max-height: 180px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--agent-bar-chip);
+  color: var(--agent-bar-text);
+  font: 400 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* menus: small plain lists that hang from the prompt row, where their buttons are */
+.agent-bar__menu {
+  position: absolute;
+  top: calc(var(--agent-bar-top-h, 30px) + 6px);
+  z-index: 10003;
+  box-sizing: border-box;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--agent-bar-border);
+  border-radius: 12px;
+  background: var(--agent-bar-surface);
+  box-shadow: var(--agent-bar-shadow);
+  text-align: left;
+}
+.agent-bar__menu[data-menu="mode"] {
+  left: 0;
+  width: 200px;
+}
+.agent-bar__menu[data-menu="agent"] {
+  right: 0;
+  width: 270px;
+}
+.agent-bar__menu[data-menu="running"] {
+  right: 0;
+  width: 320px;
+}
+.agent-bar__menu-title {
+  padding: 7px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--agent-bar-muted);
+}
+.agent-bar__menu-empty {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--agent-bar-muted);
+}
+.agent-bar__row {
+  width: 100%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  text-align: left;
+}
+.agent-bar__row:hover,
+.agent-bar__row.is-current {
+  background: var(--agent-bar-chip);
+}
+.agent-bar__row-img {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.agent-bar__row-icon {
+  flex: none;
+  width: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--agent-bar-muted);
+}
+.agent-bar__row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-bar__row-note {
+  flex: none;
+  max-width: 55%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--agent-bar-muted);
+}
+.agent-bar__row-check {
+  flex: none;
+  font-size: 11px;
+}
+
+/* While the bar is on screen it is the way to Create and Ask, so the sidebar's
+   two entries are hidden. They are still in the page: when the bar is off
+   screen (the top bar is hidden, so html has no .agent-bar-active) they appear
+   and open the dialog as before. "pending" covers the moment before the bar has
+   decided. "absent" is Explore, whose top bar has no place for the bar: the
+   entries are hidden there as well, so the sidebar is the same on every page. */
+html.agent-bar-active .main-sidebar .universal-create-menu,
+html.agent-bar-active .main-sidebar .main-sidebar-action[data-universal-launcher-open="ask"],
+html.agent-bar-absent .main-sidebar .universal-create-menu,
+html.agent-bar-absent .main-sidebar .main-sidebar-action[data-universal-launcher-open="ask"],
+html.agent-bar-pending .main-sidebar .universal-create-menu,
+html.agent-bar-pending .main-sidebar .main-sidebar-action[data-universal-launcher-open="ask"] {
+  display: none !important;
+}
+
+/* The bar takes the place of the header's flexible middle element, on desktop
+   widths only. */
+@media only screen and (min-width: 769px) {
+  [data-agent-bar-replaced] {
+    display: none !important;
+  }
+}
+/* Phones (same breakpoint as the rest of the top navbar's phone layout).
+   Pages without the main sidebar turn the navbar into a narrow column there,
+   with no room for the bar, so by default it is not shown. */
+@media only screen and (max-width: 768px) {
+  .agent-bar {
+    display: none;
+  }
+}
+
+/* Phones, pages with the main sidebar. style.css makes the navbar a bottom bar
+   of icons there. These rules put it back at the top and leave only the logo
+   (it opens the sidebar) and the agent bar in it; on Explore, its address box.
+   Everything else that was in the bottom bar is in the sidebar: Explore, Home
+   Server and Remote already are, and addPhoneSidebarRows() in agent-bar.js adds
+   back / forward / reload and the Window rows. Nothing is removed from the
+   header's markup; the buttons are only hidden. */
+.agent-bar-phone-only {
+  display: none !important;
+}
+@media only screen and (max-width: 768px) {
+  /* the bar goes back to the top */
+  html body.main-sidebar-page {
+    --main-mobile-navbar-total-height: calc(var(--main-mobile-navbar-height) + env(safe-area-inset-top));
+    padding-top: var(--main-mobile-navbar-total-height);
+    padding-bottom: 0;
+  }
+  html body.main-sidebar-page > header.navheader,
+  html body.main-sidebar-page > header.navheader:not(.minimized) {
+    top: 0 !important;
+    bottom: auto !important;
+    padding: env(safe-area-inset-top) 8px 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--pinokio-sidebar-separator);
+    /* the agent bar's menus hang below the bar */
+    overflow: visible;
+  }
+  html body.main-sidebar-page > header.navheader h1,
+  html body.main-sidebar-page > header.navheader:not(.minimized) h1 {
+    overflow: visible;
+    gap: 0;
+  }
+
+  /* only the logo and the agent bar stay in it */
+  html body.main-sidebar-page > header.navheader h1 > .pinokio-explore-nav-button,
+  html body.main-sidebar-page > header.navheader h1 > #back,
+  html body.main-sidebar-page > header.navheader h1 > #forward,
+  html body.main-sidebar-page > header.navheader h1 > #refresh-page,
+  html body.main-sidebar-page > header.navheader h1 > .flexible,
+  html body.main-sidebar-page > header.navheader h1 > .mobile-flexible,
+  html body.main-sidebar-page > header.navheader h1 > .home-server-popover,
+  html body.main-sidebar-page > header.navheader h1 > .remote-nav-button,
+  html body.main-sidebar-page > header.navheader h1 > a[href="/columns"],
+  html body.main-sidebar-page > header.navheader h1 > a[href="/rows"],
+  html body.main-sidebar-page > header.navheader h1 > #new-window {
+    display: none !important;
+  }
+  html body.main-sidebar-page > header.navheader h1 > .agent-bar {
+    display: flex;
+    margin: 0 2px 0 6px;
+  }
+  /* 16px text, so a phone does not zoom the page when the input is focused */
+  html body.main-sidebar-page .agent-bar .agent-bar__input {
+    font-size: 16px;
+  }
+  /* a placeholder too long for the narrow field is cut instead of wrapping */
+  html body.main-sidebar-page .agent-bar .agent-bar__input::placeholder {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* menus never wider than the screen */
+  html body.main-sidebar-page .agent-bar .agent-bar__menu {
+    max-width: calc(100vw - 16px);
+  }
+
+  /* the sidebar and its backdrop now sit under the top bar */
+  html body.main-sidebar-page .main-sidebar {
+    top: var(--main-mobile-navbar-total-height);
+    bottom: 0;
+    padding-top: 12px;
+  }
+  html body.main-sidebar-page.main-sidebar-mobile-open .main-sidebar-mobile-backdrop {
+    top: var(--main-mobile-navbar-total-height);
+    bottom: 0;
+  }
+
+  /* what moved into the sidebar */
+  .agent-bar-phone-only {
+    display: flex !important;
+  }
+  .agent-bar-phone-navrow {
+    gap: 6px;
+    margin: 0 0 10px;
+  }
+  .agent-bar-phone-navrow > button {
+    flex: 1 1 0;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: var(--pinokio-sidebar-tab-active-bg, rgba(15, 23, 42, 0.05));
+    color: var(--pinokio-sidebar-tab-active-color, #111827);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .main-sidebar-section.agent-bar-phone-only {
+    flex-direction: column;
+  }
+  /* a sidebar row that is a <button> lines up like the link rows */
+  .main-sidebar button.tab.agent-bar-phone-row {
+    width: 100%;
+    font-family: inherit;
+  }
+}
+
+/* Home list toolbar. The agent bar above is the one prominent input, so these
+   two are deliberately quiet: the sorter is a borderless text button that reads
+   as the list's header, the search is a small soft-filled field on the right.
+   Same on phones, where the search box takes the room that is left. */
+body.is-home form.home-search-form {
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px 6px;
+}
+body.is-home form.home-search-form .home-apps-sort {
+  order: 0;
+  flex: 0 0 auto;
+  position: relative;
+  box-sizing: border-box;
+  width: auto;
+  height: 32px;
+  min-height: 32px;
+  margin: 0 0 0 -8px;
+  padding: 0 8px;
+  gap: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+body.is-home form.home-search-form .home-apps-sort:hover,
+body.is-home form.home-search-form .home-apps-sort:focus-within {
+  background: rgba(15, 23, 42, 0.055);
+}
+body.is-home form.home-search-form .home-apps-sort .home-apps-sort-icon {
+  display: none;
+}
+body.is-home form.home-search-form .home-apps-sort label {
+  font: 400 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: rgba(55, 65, 81, 0.86);
+  cursor: pointer;
+}
+body.is-home form.home-search-form .home-apps-sort .ts-wrapper {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+}
+body.is-home form.home-search-form .home-apps-sort .ts-control {
+  width: auto;
+  min-height: 32px;
+  padding: 0 !important;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+body.is-home form.home-search-form .home-apps-sort .ts-control .item {
+  font: 600 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  color: #111827;
+}
+body.is-home form.home-search-form .home-apps-sort .home-apps-sort-caret {
+  font-size: 9px;
+  color: rgba(55, 65, 81, 0.7);
+}
+body.is-home form.home-search-form .home-apps-sort .ts-dropdown {
+  left: 0;
+  width: max-content;
+  min-width: 176px;
+  margin-top: 6px;
+}
+body.is-home form.home-search-form input[type="search"] {
+  order: 1;
+  flex: 0 0 240px;
+  box-sizing: border-box;
+  width: 240px;
+  height: 32px;
+  min-height: 32px;
+  margin: 0 0 0 auto;
+  padding: 0 10px 0 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.05) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.6-3.6'/%3E%3C/svg%3E") 10px center / 14px 14px no-repeat;
+  font: 400 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  color: #111827;
+  transition: flex-basis 160ms ease, width 160ms ease, background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+body.is-home form.home-search-form input[type="search"]::placeholder {
+  color: rgba(55, 65, 81, 0.8);
+}
+body.is-home form.home-search-form input[type="search"]:hover {
+  background-color: rgba(15, 23, 42, 0.075);
+}
+body.is-home form.home-search-form input[type="search"]:focus {
+  flex-basis: 320px;
+  width: 320px;
+  border-color: rgba(15, 23, 42, 0.3);
+  background-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.06);
+  outline: 0;
+}
+body.dark.is-home form.home-search-form .home-apps-sort:hover,
+body.dark.is-home form.home-search-form .home-apps-sort:focus-within {
+  background: rgba(255, 255, 255, 0.08);
+}
+body.dark.is-home form.home-search-form .home-apps-sort label,
+body.dark.is-home form.home-search-form .home-apps-sort .home-apps-sort-caret {
+  color: rgba(161, 161, 170, 0.92);
+}
+body.dark.is-home form.home-search-form .home-apps-sort .ts-control .item {
+  color: rgba(250, 250, 250, 0.96);
+}
+body.dark.is-home form.home-search-form input[type="search"] {
+  background-color: rgba(255, 255, 255, 0.07);
+  color: rgba(250, 250, 250, 0.96);
+}
+body.dark.is-home form.home-search-form input[type="search"]::placeholder {
+  color: rgba(161, 161, 170, 0.92);
+}
+body.dark.is-home form.home-search-form input[type="search"]:focus {
+  border-color: rgba(255, 255, 255, 0.4);
+  background-color: #131315;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+/* Phones: index.ejs turns the sorter into a square icon button there (label and
+   value hidden, the control laid invisibly over the icon). These put the text
+   button back, showing the chosen value only (the word "Sort" stays hidden, as
+   index.ejs has it), and let the search box shrink to fit beside it. */
+@media only screen and (max-width: 768px) {
+  body.is-home form.home-search-form .home-apps-sort {
+    min-width: 0;
+    justify-content: flex-start;
+  }
+  body.is-home form.home-search-form .home-apps-sort .ts-control > .item {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+  }
+  /* the page's own phone rule pins the caret to a corner of the old icon button */
+  body.is-home form.home-search-form .home-apps-sort .home-apps-sort-caret {
+    position: static;
+    display: inline-block;
+  }
+  body.is-home form.home-search-form .home-apps-sort .ts-wrapper {
+    position: static;
+    inset: auto;
+    width: auto;
+    height: 32px;
+    opacity: 1;
+  }
+  body.is-home form.home-search-form .home-apps-sort .ts-dropdown {
+    left: 0 !important;
+    right: auto !important;
+    width: max-content !important;
+    min-width: 176px !important;
+  }
+  body.is-home form.home-search-form input[type="search"],
+  body.is-home form.home-search-form input[type="search"]:focus {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: 240px;
+    /* 16px text, so a phone does not zoom the page when the box is focused */
+    font-size: 16px;
+  }
+}
+
+/* Home app list rows. The highlight under the mouse is neutral and rounded, like
+   the sidebar's own, and stops where the search box ends instead of running to
+   the window edge; rows get a little more room so neighbours do not fuse. The
+   row Enter opens (set once you type in search or use the arrow keys) is an
+   outline with no fill, so it never looks like a hover. Desktop only. */
+@media only screen and (min-width: 769px) {
+  /* each row: rounded, a little taller, a hair of space between rows, and a
+     right margin so the highlight ends where the search box ends */
+  body.is-home .home-app-line {
+    margin: 0 10px 2px 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    transition: background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  /* under the mouse: neutral grey, like the sidebar's own highlight */
+  body.is-home .home-app-line:hover {
+    background: rgba(15, 23, 42, 0.045);
+  }
+  body.dark.is-home .home-app-line:hover {
+    background: rgba(255, 255, 255, 0.055);
+  }
+
+  /* the row Enter opens (appears once you type in search or use the arrow
+     keys): an outline, no fill */
+  body.is-home .home-app-line.selected {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px rgba(15, 23, 42, 0.34);
+  }
+  body.dark.is-home .home-app-line.selected {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.42);
+  }
+  body.is-home .home-app-line.selected:hover {
+    background: rgba(15, 23, 42, 0.045);
+  }
+  body.dark.is-home .home-app-line.selected:hover {
+    background: rgba(255, 255, 255, 0.055);
+  }
+
+  /* the star / menu buttons stay crisp on the highlight instead of sinking into it */
+  body.is-home .home-app-line:hover .menu-btns > .btn {
+    border-color: rgba(15, 23, 42, 0.12) !important;
+    background: #ffffff !important;
+  }
+  body.dark.is-home .home-app-line:hover .menu-btns > .btn {
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+  }
+  body.is-home .home-app-line:hover .menu-btns > .btn:hover {
+    border-color: rgba(15, 23, 42, 0.22) !important;
+    background: #ffffff !important;
+  }
+  body.dark.is-home .home-app-line:hover .menu-btns > .btn:hover {
+    border-color: rgba(255, 255, 255, 0.22) !important;
+    background: rgba(255, 255, 255, 0.13) !important;
+  }
+}

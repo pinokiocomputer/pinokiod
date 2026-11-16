@@ -1,0 +1,700 @@
+/* Agent bar sessions (see agent-bar-panel.js), on pages with the main sidebar and
+   on app pages. This first part is a session's window as it is when docked to the
+   side: on the right under the top bar, with the page making room for it. The
+   dock further down (tabs, floating windows, the header's buttons) builds on it. */
+html {
+  --agent-bar-panel-w: clamp(380px, 42vw, 640px);
+  --agent-bar-panel-top: 46px;
+}
+.agent-bar-panel {
+  --abp-text: #111827;
+  --abp-muted: rgba(55, 65, 81, 0.78);
+  --abp-border: rgba(15, 23, 42, 0.12);
+  --abp-surface: #ffffff;
+  --abp-chip: rgba(15, 23, 42, 0.06);
+  --abp-chip-hover: rgba(15, 23, 42, 0.1);
+  position: fixed;
+  top: var(--agent-bar-panel-top);
+  right: 0;
+  bottom: 0;
+  /* Above the page's content (41 at most) and under every dialog, overlay and
+     popover Pinokio has (120 and up), on every kind of page. Among themselves,
+     in the order they were last in front. */
+  z-index: calc(50 + var(--agent-dock-order, 0));
+  width: var(--agent-bar-panel-w);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-left: 1px solid var(--abp-border);
+  background: var(--abp-surface);
+  color: var(--abp-text);
+  font: 400 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform 200ms cubic-bezier(0.25, 1, 0.5, 1), visibility 0s linear 200ms;
+}
+body.dark .agent-bar-panel {
+  --abp-text: rgba(250, 250, 250, 0.96);
+  --abp-muted: rgba(161, 161, 170, 0.92);
+  --abp-border: rgba(255, 255, 255, 0.1);
+  --abp-surface: #1b1c1d;
+  --abp-chip: rgba(255, 255, 255, 0.08);
+  --abp-chip-hover: rgba(255, 255, 255, 0.14);
+}
+.agent-bar-panel[data-open="true"] {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 200ms cubic-bezier(0.25, 1, 0.5, 1), visibility 0s;
+}
+/* the page makes room */
+body.main-sidebar-page > main {
+  transition: margin-right 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+html.agent-bar-panel-open body.main-sidebar-page > main {
+  margin-right: var(--agent-bar-panel-w);
+}
+/* no slide: the panel was already open on the page before, or is being swapped */
+html.agent-bar-panel-still .agent-bar-panel,
+.agent-bar-panel--still,
+html.agent-bar-panel-still body.main-sidebar-page > main {
+  transition: none;
+}
+
+.agent-bar-panel [hidden] {
+  display: none !important;
+}
+.agent-bar-panel__header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--abp-border);
+}
+.agent-bar-panel__icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--abp-muted);
+}
+.agent-bar-panel__icon img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+.agent-bar-panel__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+.agent-bar-panel__title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-bar-panel__sub {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--abp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-bar-panel button {
+  font: inherit;
+  letter-spacing: 0;
+  color: var(--abp-text);
+  cursor: pointer;
+}
+.agent-bar-panel__open {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--abp-border);
+  border-radius: 8px;
+  background: var(--abp-chip);
+  font-size: 12px;
+  font-weight: 600;
+}
+.agent-bar-panel__open:hover {
+  background: var(--abp-chip-hover);
+}
+.agent-bar-panel__btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12px;
+}
+.agent-bar-panel .agent-bar-panel__btn {
+  color: var(--abp-muted);
+}
+.agent-bar-panel__btn:hover {
+  background: var(--abp-chip);
+}
+.agent-bar-panel .agent-bar-panel__btn:hover {
+  color: var(--abp-text);
+}
+/* the session's own page */
+.agent-bar-panel__frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: var(--abp-surface);
+}
+
+/* the count in the bar: "3 running" */
+.agent-bar__running-word {
+  margin-left: -2px;
+}
+/* the running list in the bar */
+.agent-bar .agent-bar__menu--running {
+  right: 0;
+  width: 320px;
+}
+
+/* Create app: the new row in My Apps is pointed out once */
+@keyframes agent-bar-new-app {
+  0% { background: rgba(200, 163, 98, 0.32); }
+  100% { background: transparent; }
+}
+.home-app-line.agent-bar-new-app {
+  animation: agent-bar-new-app 1800ms ease-out 1;
+}
+
+/* phones: the panel takes the screen under the top bar, below the sidebar */
+@media only screen and (max-width: 768px) {
+  html {
+    --agent-bar-panel-w: 100vw;
+  }
+  html.agent-bar-panel-open body.main-sidebar-page > main {
+    margin-right: 0;
+  }
+  .agent-bar-panel {
+    border-left: 0;
+  }
+  /* the narrow bar keeps its room for typing: the count is just the number */
+  .agent-bar__running-word {
+    display: none;
+  }
+  .agent-bar .agent-bar__running {
+    padding: 0 6px;
+    gap: 5px;
+  }
+}
+
+/* ==== The dock (see agent-bar-panel.js) ====
+   The sessions you open are tabs along the bottom. The panel element above is the
+   window that shows one of them: floating over the page by default, or docked to
+   the side (html.agent-bar-panel-open), where the rules above apply and the page
+   makes room. */
+
+/* ---- the tabs along the bottom ---- */
+.agent-dock {
+  --abp-text: #111827;
+  --abp-muted: rgba(55, 65, 81, 0.78);
+  --abp-border: rgba(15, 23, 42, 0.14);
+  --abp-surface: #ffffff;
+  --abp-recessed: #d9dde3;
+  --abp-chip: rgba(15, 23, 42, 0.06);
+  --abp-chip-hover: rgba(15, 23, 42, 0.1);
+  position: fixed;
+  right: 16px;
+  bottom: 0;
+  /* just above the windows (at most four are open) */
+  z-index: 60;
+  display: flex;
+  /* the first tab is at the right and each new one appears to its left, the same
+     way round as the windows above them */
+  flex-direction: row-reverse;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 6px;
+  max-width: calc(100vw - 32px);
+  font: 500 12px system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+}
+body.dark .agent-dock {
+  --abp-text: rgba(250, 250, 250, 0.96);
+  --abp-muted: rgba(161, 161, 170, 0.92);
+  --abp-border: rgba(255, 255, 255, 0.14);
+  --abp-surface: #262728;
+  --abp-recessed: #121213;
+  --abp-chip: rgba(255, 255, 255, 0.08);
+  --abp-chip-hover: rgba(255, 255, 255, 0.14);
+}
+.agent-dock[hidden] {
+  display: none;
+}
+.agent-dock__tab {
+  flex: 0 1 200px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 4px 0 0;
+  border: 1px solid var(--abp-border);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: var(--abp-recessed);
+  color: var(--abp-text);
+}
+/* The tab whose window is in front is the one raised tab: the window's own
+   surface, a soft shadow and full-strength text. Every other tab sits back,
+   flat and clearly darker. Same height and border for all. */
+.agent-dock__tab[data-active="true"] {
+  background: var(--abp-surface);
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.16);
+}
+.agent-dock__tab button {
+  font: inherit;
+  letter-spacing: 0;
+  color: var(--abp-text);
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+}
+.agent-dock__tab-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 4px 0 10px;
+  text-align: left;
+}
+.agent-dock__tab-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--abp-muted);
+}
+.agent-dock__tab-icon img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.agent-dock__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3f9b1f;
+}
+.agent-dock__tab[data-ended="true"] .agent-dock__dot {
+  background: var(--abp-muted);
+}
+.agent-dock__tab-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--abp-muted);
+}
+.agent-dock__tab[data-active="true"] .agent-dock__tab-title {
+  color: var(--abp-text);
+  font-weight: 600;
+}
+.agent-dock__tab-x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 6px;
+  font-size: 10px;
+}
+.agent-dock__tab .agent-dock__tab-x {
+  color: var(--abp-muted);
+}
+.agent-dock__tab .agent-dock__tab-x:hover {
+  background: var(--abp-chip-hover);
+  color: var(--abp-text);
+}
+
+/* docked to the side: the tabs move left of the panel, clear of the terminal */
+html.agent-bar-panel-open .agent-dock {
+  right: calc(var(--agent-bar-panel-w) + 16px);
+  max-width: calc(100vw - var(--agent-bar-panel-w) - 32px);
+}
+
+/* ---- the window above the tabs (wide screens, not docked to the side) ---- */
+@media only screen and (min-width: 769px) {
+  .agent-bar-panel:not([data-docked="true"]) {
+    top: auto;
+    /* bottom right above the tabs, until it has been moved */
+    right: var(--agent-dock-float-r, 16px);
+    bottom: var(--agent-dock-float-b, 46px);
+    /* its own size once it has been dragged, never more than the screen has room for */
+    width: min(var(--agent-dock-float-w, 560px), calc(100vw - 32px));
+    height: min(var(--agent-dock-float-h, 72vh), calc(100vh - var(--agent-bar-panel-top) - 62px));
+    border: 1px solid var(--abp-border);
+    border-radius: 12px;
+    /* not clipped: the grips reach a little past its edges (see further down), so
+       the session's page gets the rounded bottom corners itself */
+    overflow: visible;
+    box-shadow: 0 18px 44px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.1);
+    opacity: 0;
+    transform: translateY(14px);
+    transition: transform 160ms cubic-bezier(0.25, 1, 0.5, 1), opacity 160ms ease, visibility 0s linear 160ms;
+  }
+  .agent-bar-panel[data-open="true"]:not([data-docked="true"]) {
+    opacity: 1;
+    transform: none;
+    transition: transform 160ms cubic-bezier(0.25, 1, 0.5, 1), opacity 160ms ease, visibility 0s;
+  }
+  .agent-bar-panel:not([data-docked="true"]) .agent-bar-panel__header {
+    height: 40px;
+    /* the header is the handle the window is moved by; its buttons stay buttons */
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .agent-bar-panel:not([data-docked="true"]) .agent-bar-panel__header button {
+    cursor: pointer;
+  }
+  .agent-bar-panel:not([data-docked="true"]) .agent-bar-panel__frame {
+    border-radius: 0 0 11px 11px;
+  }
+  html.agent-bar-panel-still .agent-bar-panel:not([data-docked="true"]),
+  .agent-bar-panel--still:not([data-docked="true"]) {
+    transition: none;
+  }
+}
+
+/* phones: the window is the full-screen panel, as today; the tabs stay under it */
+@media only screen and (max-width: 768px) {
+  .agent-dock {
+    right: 8px;
+    max-width: calc(100vw - 16px);
+  }
+  .agent-dock__tab {
+    flex-basis: 150px;
+  }
+}
+
+/* ---- the unified header: [Open ...] [Stop] [more] | [minimise] [close] ---- */
+.agent-dock__stop {
+  flex: none;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--abp-border);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.agent-dock__stop i {
+  font-size: 9px;
+}
+.agent-dock__stop:hover {
+  background: var(--abp-chip);
+}
+.agent-bar-panel .agent-dock__stop[data-armed="true"],
+.agent-bar .agent-dock__liststop[data-armed="true"] {
+  border-color: #b42318;
+  background: #b42318;
+  color: #ffffff;
+}
+.agent-dock__sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--abp-border);
+}
+.agent-bar-panel__btn.is-open {
+  background: var(--abp-chip);
+}
+.agent-dock__more {
+  position: absolute;
+  top: 48px;
+  right: 72px;
+  z-index: 5;
+  min-width: 200px;
+  box-sizing: border-box;
+  padding: 6px;
+  border: 1px solid var(--abp-border);
+  border-radius: 10px;
+  background: var(--abp-surface);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+}
+.agent-dock__more-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  text-align: left;
+}
+.agent-dock__more-row i {
+  width: 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--abp-muted);
+}
+.agent-dock__more-row:hover {
+  background: var(--abp-chip);
+}
+@media only screen and (min-width: 769px) {
+  .agent-bar-panel:not([data-docked="true"]) .agent-dock__more {
+    top: 42px;
+  }
+}
+
+/* ---- Stop on a row of the bar's running list ---- */
+.agent-dock__listrow {
+  position: relative;
+}
+.agent-bar .agent-dock__liststop {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: none;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--agent-bar-border);
+  border-radius: 7px;
+  background: var(--agent-bar-surface);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.agent-bar .agent-dock__liststop i {
+  font-size: 8px;
+}
+.agent-dock__listrow:hover .agent-dock__liststop,
+.agent-bar .agent-dock__liststop:focus-visible,
+.agent-bar .agent-dock__liststop[data-armed="true"] {
+  display: inline-flex;
+}
+
+/* ---- a short message (something could not be done) ---- */
+.agent-dock__toast {
+  position: fixed;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  z-index: 10000020;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(620px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #111827;
+  color: #ffffff;
+  font: 500 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.3);
+}
+.agent-dock__toast[hidden] {
+  display: none;
+}
+
+/* ---- app pages: docked to the side, the app makes room like the page does elsewhere ---- */
+body.app-page > .appcanvas {
+  transition: margin-right 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+html.agent-bar-panel-open body.app-page > .appcanvas {
+  margin-right: var(--agent-bar-panel-w);
+}
+html.agent-bar-panel-still body.app-page > .appcanvas {
+  transition: none;
+}
+/* phones: a docked window takes the whole screen, the app keeps its width under it */
+@media only screen and (max-width: 768px) {
+  html.agent-bar-panel-open body.app-page > .appcanvas {
+    margin-right: 0;
+  }
+}
+
+/* the "Open ..." row of the more menu is for narrow windows only (see the end) */
+.agent-dock__more-row[data-row="where"] {
+  display: none;
+}
+@media only screen and (max-width: 768px) {
+  .agent-dock__more-row[data-row="wide"] {
+    display: none;
+  }
+}
+
+/* ---- docked to the side: the panel's edge can be dragged ---- */
+.agent-dock__resizer {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  z-index: 6;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.agent-dock__resizer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+.agent-dock__resizer:hover::before,
+.agent-dock__resizer:focus-visible::before,
+html.agent-dock-resizing .agent-dock__resizer::before {
+  background: var(--abp-muted);
+}
+@media only screen and (min-width: 769px) {
+  .agent-bar-panel[data-docked="true"] .agent-dock__resizer {
+    display: block;
+  }
+}
+html.agent-dock-resizing,
+html.agent-dock-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+html.agent-dock-resizing iframe {
+  pointer-events: none;
+}
+
+/* ---- floating: moved by its header, resized at any edge or corner ---- */
+html[data-dock-resize="move"],
+html[data-dock-resize="move"] * {
+  cursor: grabbing !important;
+}
+.agent-dock__grip {
+  display: none;
+  position: absolute;
+  z-index: 7;
+  touch-action: none;
+}
+@media only screen and (min-width: 769px) {
+  .agent-bar-panel:not([data-docked="true"]) .agent-dock__grip {
+    display: block;
+  }
+}
+/* grips: four edges and four corners. Each reaches a few pixels past the window,
+   so the edge itself and the rounded corners can be caught. */
+.agent-dock__grip[data-edge="left"] {
+  top: 12px;
+  bottom: 12px;
+  left: -3px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.agent-dock__grip[data-edge="right"] {
+  top: 12px;
+  bottom: 12px;
+  right: -3px;
+  width: 7px;
+  cursor: ew-resize;
+}
+.agent-dock__grip[data-edge="top"] {
+  top: -3px;
+  left: 12px;
+  right: 12px;
+  height: 7px;
+  cursor: ns-resize;
+}
+.agent-dock__grip[data-edge="bottom"] {
+  bottom: -3px;
+  left: 12px;
+  right: 12px;
+  height: 7px;
+  cursor: ns-resize;
+}
+.agent-dock__grip[data-edge="tl"],
+.agent-dock__grip[data-edge="tr"],
+.agent-dock__grip[data-edge="bl"],
+.agent-dock__grip[data-edge="br"] {
+  width: 16px;
+  height: 16px;
+}
+.agent-dock__grip[data-edge="tl"] { top: -4px; left: -4px; cursor: nwse-resize; }
+.agent-dock__grip[data-edge="tr"] { top: -4px; right: -4px; cursor: nesw-resize; }
+.agent-dock__grip[data-edge="bl"] { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.agent-dock__grip[data-edge="br"] { bottom: -4px; right: -4px; cursor: nwse-resize; }
+html[data-dock-resize="left"], html[data-dock-resize="left"] *,
+html[data-dock-resize="right"], html[data-dock-resize="right"] * {
+  cursor: ew-resize !important;
+}
+html[data-dock-resize="top"], html[data-dock-resize="top"] *,
+html[data-dock-resize="bottom"], html[data-dock-resize="bottom"] * {
+  cursor: ns-resize !important;
+}
+html[data-dock-resize="tl"], html[data-dock-resize="tl"] *,
+html[data-dock-resize="br"], html[data-dock-resize="br"] * {
+  cursor: nwse-resize !important;
+}
+html[data-dock-resize="tr"], html[data-dock-resize="tr"] *,
+html[data-dock-resize="bl"], html[data-dock-resize="bl"] * {
+  cursor: nesw-resize !important;
+}
+
+/* the icon is part of the handle: the browser does not pick it up as an image */
+.agent-bar-panel__header img {
+  -webkit-user-drag: none;
+}
+
+/* ---- a narrow window (and every phone) keeps room for the title ----
+   agent-bar-panel.js marks the window: narrow under 600px, where "Open ..." moves
+   into the more menu; tight under 440px, where Stop is its icon until it asks to
+   be confirmed. */
+.agent-bar-panel[data-narrow="true"] .agent-bar-panel__open {
+  display: none;
+}
+.agent-bar-panel[data-narrow="true"] .agent-dock__more-row[data-row="where"]:not([data-none="true"]) {
+  display: flex;
+}
+.agent-bar-panel[data-tight="true"] .agent-dock__stop {
+  padding: 0 9px;
+}
+.agent-bar-panel[data-tight="true"] .agent-dock__stop:not([data-armed="true"]) span {
+  display: none;
+}
+/* ---- several windows ----
+   a window that is not in front is a shade quieter, so the front one reads as the active one */
+.agent-bar-panel[data-open="true"]:not([data-front="true"]):not([data-docked="true"]) .agent-bar-panel__header {
+  opacity: 0.72;
+}
