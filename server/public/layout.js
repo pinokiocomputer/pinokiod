@@ -923,8 +923,12 @@
       }
     }
 
+    // A browser allows six connections to one address, and this one never ends.
+    // So a tab holds it only while it is visible: a sixth Pinokio tab would
+    // otherwise never load. On return the stream opens with the current state.
     function connect() {
-      if (typeof window.EventSource !== 'function') {
+      if (eventSource || document.hidden ||
+          typeof window.EventSource !== 'function') {
         return;
       }
       eventSource = new window.EventSource(
@@ -943,6 +947,14 @@
 
     if (typeof window.EventSource === 'function') {
       connect();
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          connect();
+        } else if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+      });
     } else {
       loadState();
     }
