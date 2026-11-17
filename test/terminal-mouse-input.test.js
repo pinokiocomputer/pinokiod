@@ -187,6 +187,18 @@ test('scrolling before a paste keeps mouse reports and arrow keys out of the tab
   assert.deepEqual(previews, ['echo [A'])
 })
 
+test('bracketed paste markers stay out of the pasted and following tab previews', () => {
+  const { processTerminalInputData } = require('../server/public/terminal_input_utils')
+  const { TerminalInputTracker } = require('../server/public/terminal_input_tracker')
+  const tracker = new TerminalInputTracker()
+  const previews = []
+  tracker.submit = (line) => previews.push(line)
+  const handlers = { capture: (text) => tracker.capture(text) }
+  processTerminalInputData('\x1b[200~echo hello\r\x1b[201~', handlers)
+  processTerminalInputData('next\r', handlers)
+  assert.deepEqual(previews, ['echo hello', 'next'])
+})
+
 test('at a shell prompt a finger drag is left to the terminal and sends nothing', (t) => {
   const { wheel, touch, attach, screenSize } = page(t)
   attach()

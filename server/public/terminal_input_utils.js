@@ -7,6 +7,10 @@
     if (!data || typeof data !== 'string' || !handlers || scrollInput.test(data)) {
       return
     }
+    // xterm wraps a bracketed paste in two six-byte markers. Omit them from the preview.
+    if (data.startsWith('\x1b[200~') && data.endsWith('\x1b[201~')) {
+      data = data.slice(6, -6)
+    }
     const capture = typeof handlers.capture === 'function' ? handlers.capture : function () {}
     const handleBackspace = typeof handlers.backspace === 'function' ? handlers.backspace : function () {}
     const resetBuffer = typeof handlers.reset === 'function' ? handlers.reset : function () {}
