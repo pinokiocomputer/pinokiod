@@ -981,6 +981,7 @@ body.dark .appcanvas {
 <script src="/report.js"></script>
 <script src="/normalize.js"></script>
 <script src="/Socket.js"></script>
+<script src="/terminal-input.js"></script>
 <script src="/resizeSync.js"></script>
 <script src="/terminal-settings.js"></script>
 <script src="/pinokio-touch.js"></script>
@@ -1619,6 +1620,8 @@ async function displayResults(config) {
       })
     }
   });
+  // input the terminal library does not send by itself (see terminal-input.js)
+  window.PinokioTerminalInput.attach(term, () => socket, () => shell_id)
   const fitAddon = new FitAddon.FitAddon();
   term.loadAddon(fitAddon);
   fitAddon.fit();

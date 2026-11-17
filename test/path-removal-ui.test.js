@@ -448,6 +448,7 @@ test("successful runtime cleanup resubmits the interrupted install", async (t) =
       window.WebLinksAddon = { WebLinksAddon: class {} }
       window.xtermTheme = { FrontEndDelight: {} }
       window.PinokioTouch = { bindTerminalFocus() {} }
+      window.PinokioTerminalInput = { attach() {} }
       window.PinokioPathRemoval = {
         show: async ({ retry }) => await retry(),
         tryRemove: async (payload) => {
@@ -522,6 +523,7 @@ test("fresh install shows removal status and waits for cleanup before starting",
       window.WebLinksAddon = { WebLinksAddon: class {} }
       window.xtermTheme = { FrontEndDelight: {} }
       window.PinokioTouch = { bindTerminalFocus() {} }
+      window.PinokioTerminalInput = { attach() {} }
       window.PinokioPathRemoval = {
         remove: async () => {
           cleanupStarted = true

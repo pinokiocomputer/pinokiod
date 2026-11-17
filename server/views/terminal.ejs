@@ -14,6 +14,7 @@
 <script src="/xterm-addon-search-bar.js"></script>
 <script src="/sweetalert2.js"></script>
 <script src="/Socket.js"></script>
+<script src="/terminal-input.js"></script>
 <script src="/resizeSync.js"></script>
 <script src="/terminal_input_tracker.js"></script>
 <script src="/terminal_input_utils.js"></script>
@@ -3219,6 +3220,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             this.captureTextInput(data)
           }
         })
+        // input the terminal library does not send by itself (see terminal-input.js)
+        window.PinokioTerminalInput.attach(term, () => this.socket, () => shell_id)
 
         const fitAddon = new FitAddon.FitAddon();
 //        const searchAddon = new SearchAddon.SearchAddon();

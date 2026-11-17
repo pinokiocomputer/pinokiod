@@ -13,7 +13,7 @@
       --layout-dragger-bg: var(--layout-background);
       --layout-dragger-border: rgba(15, 23, 42, 0.06);
       --layout-shadow: rgba(0, 0, 0, 0.06);
-      --layout-viewport-height: 100vh;
+      --layout-viewport-height: 100%;
       --layout-dragger-height: 0px;
       color-scheme: light dark;
     }
@@ -63,10 +63,17 @@
       color: #f3f3f3;
     }
 
+    /* The panes fill the part of the window that can be seen. That is the whole
+       window, except while a phone's on-screen keyboard is up: the keyboard
+       covers the bottom of the window without making it any smaller, and the
+       browser may also slide the page up under it. The script below measures the
+       part left visible (its height and where it starts). Using the height
+       without the start is what left an empty band above the keyboard. */
     #layout-root {
       position: relative;
+      top: var(--layout-viewport-top, 0px);
       width: 100%;
-      height: calc(100% - var(--layout-dragger-height, 0px));
+      height: calc(var(--layout-viewport-height) - var(--layout-dragger-height, 0px));
       background: var(--layout-background);
       overflow: hidden;
     }
@@ -129,19 +136,37 @@
     (function () {
       const root = document.documentElement;
       let lastViewportHeight = null;
+      let lastViewportTop = null;
       const updateViewportHeight = () => {
         const viewport = window.visualViewport;
+        // Pinch-zoomed in: the visible part is then a magnified piece of the page,
+        // not what a keyboard leaves free. The panes fill the window, as they do
+        // with no measurement.
+        if (viewport && Math.abs(viewport.scale - 1) > 0.01) {
+          if (lastViewportHeight !== null) {
+            lastViewportHeight = null;
+            root.style.removeProperty('--layout-viewport-height');
+            root.style.removeProperty('--layout-viewport-top');
+            window.dispatchEvent(new CustomEvent('pinokio:viewport-change'));
+          }
+          return;
+        }
         const height = viewport ? viewport.height : window.innerHeight;
         if (!height || !Number.isFinite(height)) {
           return;
         }
+        // where the visible part starts, in the page's own coordinates
+        const top = viewport ? viewport.pageTop : 0;
         const clampedHeight = Math.max(0, height);
         const roundedHeight = Number(clampedHeight.toFixed(2));
-        if (lastViewportHeight === roundedHeight) {
+        const roundedTop = Number(Math.max(0, top || 0).toFixed(2));
+        if (lastViewportHeight === roundedHeight && lastViewportTop === roundedTop) {
           return;
         }
         lastViewportHeight = roundedHeight;
+        lastViewportTop = roundedTop;
         root.style.setProperty('--layout-viewport-height', `${roundedHeight}px`);
+        root.style.setProperty('--layout-viewport-top', `${roundedTop}px`);
         window.dispatchEvent(new CustomEvent('pinokio:viewport-change', {
           detail: { height: roundedHeight },
         }));

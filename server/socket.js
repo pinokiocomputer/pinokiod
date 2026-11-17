@@ -392,7 +392,8 @@ class Socket {
             this.parent.kernel.shell.emit({
               id: keyId,
               emit: req.key,
-              paste: req.paste
+              paste: req.paste,
+              binary: req.binary === true
             })
           } else if (req.resize && req.id) {
             const targetId = this.shell_to_path[req.id] || req.id

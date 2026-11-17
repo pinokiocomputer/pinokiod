@@ -771,6 +771,17 @@ class Shells {
         } else {
           session.emit(payload)
         }
+      } else if (params.binary) {
+        const report = Buffer.from(String(params.emit), "binary")
+        // Legacy mouse input is ESC [ M followed by button, column and row bytes.
+        // Coordinates start at 1 and are encoded as value + 32. From column or
+        // row 96, Windows ConPTY's UTF-8 decoding can corrupt the position.
+        if (this.kernel.platform === "win32" && report.length === 6 &&
+            report[0] === 0x1b && report[1] === 0x5b && report[2] === 0x4d &&
+            (report[4] > 127 || report[5] > 127)) {
+          return true
+        }
+        session.emit(report)
       } else {
         session.emit(params.emit)
       }

@@ -1961,6 +1961,18 @@ body.columns .containers {
   */
   overflow: auto;
 }
+/* The terminal takes the room its container has. "height: 100%" alone is read
+   by iPhone browsers as the height of the whole page, so the terminal counted
+   more rows than fit and its last rows (the prompt) sat below the visible
+   part, out of reach once the keyboard is up. */
+body > .terminal-container {
+  display: flex;
+  flex-direction: column;
+}
+body > .terminal-container > #terminal {
+  flex: 1 1 0;
+  min-height: 0;
+}
 .terminal-container #terminal-resize {
   position: absolute;
   bottom: 10px;
@@ -2054,6 +2066,13 @@ body.columns .containers {
 .xterm .xterm-char-measure-element {
   font-variant-ligatures: none;
   font-feature-settings: "liga" 0, "clig" 0, "calt" 0, "rlig" 0;
+}
+/* A finger drag that starts on text keeps scrolling. A touch belongs to the
+   element it started on, and the terminal replaces a row's text elements when
+   it redraws, so a drag that started on one stopped after the first line.
+   With this the touch lands on the screen behind the rows, which stays. */
+.xterm .xterm-rows {
+  pointer-events: none;
 }
 .xterm {
   padding: 0 10px !important;

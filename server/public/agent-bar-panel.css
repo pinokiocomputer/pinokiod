@@ -500,10 +500,17 @@ html.agent-bar-panel-open .agent-dock {
 .agent-bar .agent-dock__liststop i {
   font-size: 8px;
 }
-.agent-dock__listrow:hover .agent-dock__liststop,
 .agent-bar .agent-dock__liststop:focus-visible,
 .agent-bar .agent-dock__liststop[data-armed="true"] {
   display: inline-flex;
+}
+/* Only where there is a pointer that can hover. On a touch screen a rule that
+   reveals something on :hover makes the first tap count as the hover, so the
+   row would need a second tap to open. Stop is in the session's own header. */
+@media (hover: hover) {
+  .agent-dock__listrow:hover .agent-dock__liststop {
+    display: inline-flex;
+  }
 }
 
 /* ---- a short message (something could not be done) ---- */

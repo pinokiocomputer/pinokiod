@@ -58,6 +58,22 @@ class ShellStateSync {
     const line = this.tail.replaceAll(/[\r\n]/g, "")
     return terminationPromptRe.test(line)
   }
+  // The serialized state restores which mouse events a program asked for
+  // (?1000h / ?1002h / ?1003h) but not how it asked for them to be written
+  // (?1006h SGR, ?1016h SGR pixels). A page that attaches to a running program
+  // from this state would then report the mouse in the old byte format, which
+  // the program is not reading, so the wheel and a finger drag would do nothing
+  // in a full-screen program such as an agent's TUI. The format the program
+  // chose is added back here. It is read from the terminal's mouse service,
+  // which is not public API: test/terminal-mouse-input.test.js fails if a
+  // library upgrade moves it.
+  mouseEncodingMode() {
+    const service = this.shell.vt._core.coreMouseService
+    const encoding = service ? service.activeEncoding : ""
+    if (encoding === "SGR") return "\x1b[?1006h"
+    if (encoding === "SGR_PIXELS") return "\x1b[?1016h"
+    return ""
+  }
   refresh(force = false) {
     const now = Date.now()
     const shouldRefresh = force ||
@@ -65,7 +81,7 @@ class ShellStateSync {
       !this.cachedBuf ||
       (now - this.lastStateSyncAt >= this.stateInterval)
     if (shouldRefresh) {
-      this.cachedBuf = this.shell.vts.serialize()
+      this.cachedBuf = this.shell.vts.serialize() + this.mouseEncodingMode()
       this.cachedCleaned = this.shell.stripAnsi(this.cachedBuf)
       this.shell.state = this.cachedCleaned
       this.lastStateSyncAt = now

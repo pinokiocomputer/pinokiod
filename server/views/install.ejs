@@ -500,6 +500,7 @@ body.install-page #terminal .xterm {
 <script src="/xterm-addon-web-links.js"></script>
 <script src="/xterm-theme.js"></script>
 <script src="/Socket.js"></script>
+<script src="/terminal-input.js"></script>
 <script src="/terminal-settings.js"></script>
 <script src="/pinokio-touch.js"></script>
 <!--
@@ -846,6 +847,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       })
     }
   })
+  // input the terminal library does not send by itself (see terminal-input.js)
+  window.PinokioTerminalInput.attach(term, () => socket, () => shell_id)
   let observer = new ResizeObserver(() => {
     fitAddon.fit()
   });
