@@ -1,0 +1,128 @@
+/* Shell button on app pages (see agent-bar-shell.js): a terminal icon in the top
+   bar, left of the Home Server button, with a small menu of the app's shells.
+   The button is the same size and has the same hover as the Home Server button;
+   the menu's rows match the agent menu's rows. */
+.agent-bar-shell {
+  --agent-bar-shell-text: #111827;
+  --agent-bar-shell-muted: rgba(55, 65, 81, 0.78);
+  --agent-bar-shell-border: rgba(15, 23, 42, 0.16);
+  --agent-bar-shell-surface: #ffffff;
+  --agent-bar-shell-hover: rgba(15, 23, 42, 0.06);
+  --agent-bar-shell-shadow: 0 12px 24px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-app-region: no-drag;
+}
+body.dark .agent-bar-shell {
+  --agent-bar-shell-text: rgba(250, 250, 250, 0.96);
+  --agent-bar-shell-muted: rgba(161, 161, 170, 0.92);
+  --agent-bar-shell-border: rgba(255, 255, 255, 0.16);
+  --agent-bar-shell-surface: #323334;
+  --agent-bar-shell-hover: rgba(255, 255, 255, 0.08);
+  --agent-bar-shell-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.agent-bar-shell [hidden] {
+  display: none !important;
+}
+.agent-bar-shell__trigger {
+  width: 40px;
+  height: 30px;
+  min-width: 40px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  box-sizing: border-box;
+}
+.agent-bar-shell__trigger:hover,
+.agent-bar-shell__trigger:focus-visible,
+.agent-bar-shell[data-open="true"] .agent-bar-shell__trigger {
+  background: rgba(15, 23, 42, 0.055);
+}
+body.dark .agent-bar-shell__trigger:hover,
+body.dark .agent-bar-shell__trigger:focus-visible,
+body.dark .agent-bar-shell[data-open="true"] .agent-bar-shell__trigger {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* The menu hangs below the top bar, over the page. While it is open the top bar
+   is raised, so page content stacked above the top bar cannot cover it. */
+header.navheader.agent-bar-shell-raised {
+  z-index: 100000;
+}
+.agent-bar-shell__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 10003;
+  box-sizing: border-box;
+  width: 270px;
+  max-width: calc(100vw - 24px);
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--agent-bar-shell-border);
+  border-radius: 12px;
+  background: var(--agent-bar-shell-surface);
+  box-shadow: var(--agent-bar-shell-shadow);
+  font: 400 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  color: var(--agent-bar-shell-text);
+  text-align: left;
+}
+.agent-bar-shell__title {
+  padding: 7px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--agent-bar-shell-muted);
+}
+.agent-bar-shell__empty {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--agent-bar-shell-muted);
+}
+.agent-bar-shell__row {
+  width: 100%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-bar-shell__row:hover,
+.agent-bar-shell__row:focus-visible {
+  background: var(--agent-bar-shell-hover);
+}
+.agent-bar-shell__row-icon {
+  flex: none;
+  width: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--agent-bar-shell-muted);
+}
+.agent-bar-shell__row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-bar-shell__row-note {
+  flex: none;
+  max-width: 55%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--agent-bar-shell-muted);
+}

@@ -480,7 +480,8 @@
           input.focus();
         });
         // Shells are not agents: picking one opens it in the panel right away.
-        if (isRun && state.shells.length) {
+        // Not shown while the top bar has its own shell button (agent-bar-shell.js).
+        if (isRun && state.shells.length && !window.PinokioShellButton) {
           menu.appendChild(el('div', 'agent-bar__menu-title', 'Open a shell'));
           state.shells.forEach((shell) => {
             menu.appendChild(menuRow(toolIcon(shell), shell.label, shell.description, false, () => openShell(shell)));
@@ -776,6 +777,8 @@
       // know the agent and the running count without being asked
       loadTools().then(loadSessions);
     });
+    // a shell opened from the top bar's shell button (agent-bar-shell.js)
+    window.addEventListener('pinokio:shell-opened', () => window.setTimeout(loadSessions, 1500));
 
     render();
     return root;
