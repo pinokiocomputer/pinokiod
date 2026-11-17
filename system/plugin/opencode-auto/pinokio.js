@@ -8,7 +8,10 @@ module.exports = {
     ...step,
     params: {
       ...step.params,
-      message: "opencode --auto",
+      message: {
+        ...step.params.message,
+        auto: true,
+      },
     },
   })),
 }

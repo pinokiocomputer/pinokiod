@@ -40,7 +40,10 @@ module.exports = {
     method: "shell.run",
     params: {
       shell: "bash",
-      message: "opencode",
+      message: {
+        _: ["opencode"],
+        prompt: "{{args.prompt || undefined}}"
+      },
       path: "{{args.cwd}}",
       input: true
     }
@@ -49,7 +52,10 @@ module.exports = {
     id: "run",
     method: "shell.run",
     params: {
-      message: "opencode",
+      message: {
+        _: ["opencode"],
+        prompt: "{{args.prompt || undefined}}"
+      },
       path: "{{args.cwd}}",
       input: true
     }
