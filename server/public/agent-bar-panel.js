@@ -19,15 +19,15 @@
 //   out (an open, a close, a minimise). The tabs and the windows follow you from
 //   page to page, each window where and how big you left it.
 // - The window's header is the same for every kind of session:
-//     [Open app | Open plugin | Open folder]  [Stop]  [more]  |  [minimise] [close]
-//     more: Refresh, Open in a new tab, Terminal appearance, Sync terminal size,
-//           Dock to the side / Float
+//     [Open app | Open plugin | Open folder]  [Stop]  [more]  |  [minimise] [dock to the side / float] [close]
+//     more: Refresh, Open in a new tab, Terminal appearance, Sync terminal size
 //   Minimise keeps the tab. Close removes the tab; the session keeps running and
 //   stays in the bar's list. Stop ends it (asked twice), the way the session's
 //   own page does.
 // - Floating, the window is moved by its header and resized at any edge or
 //   corner; it stays on screen and above the tabs. Docked to the side, the page
-//   makes room and the panel's edge can be dragged.
+//   makes room and the panel's edge can be dragged; while it is showing it has
+//   no tab, since its own header is always on screen.
 // - Create app: the new app is added to the top of My Apps.
 // - A session is only ever attached to while it is still running, so a page
 //   change, a tab or Refresh never starts one. A tab whose session has ended
@@ -481,8 +481,8 @@
     part.sub = H.el('div', 'agent-bar-panel__sub');
     text.append(part.title, part.sub);
     // One header for every kind of session.
-    //   [Open app | Open plugin | Open folder]  [Stop]  [more]  |  [minimise] [close]
-    //   more: Refresh, Open in a new tab, the terminal's two buttons, Dock to the side / Float
+    //   [Open app | Open plugin | Open folder]  [Stop]  [more]  |  [minimise] [dock to the side / float] [close]
+    //   more: Refresh, Open in a new tab, the terminal's two buttons
     const goWhere = () => {
       const place = win.session && where(win.session);
       if (place) place.run();
@@ -517,10 +517,13 @@
     // the session page's own two terminal buttons, pressed from here (see embed below)
     part.termLook = moreRow('Terminal appearance', 'fa-solid fa-sliders', () => pressInPage(win, '.terminal-config-button'));
     part.termSync = moreRow('Sync terminal size', 'fa-solid fa-ruler-combined', () => pressInPage(win, '.terminal-resize-button'));
-    part.wide = moreRow('Dock to the side', 'fa-solid fa-table-columns', () => toggleDocked(win));
-    part.wide.dataset.row = 'wide';
+    // always in the header, between the window's other two controls, where a window's
+    // maximise / restore button usually is
+    part.wide = iconButton('Dock to the side', 'fa-solid fa-table-columns', () => toggleDocked(win));
+    part.wide.classList.add('agent-dock__wide');
     header.append(part.icon, text, part.open, part.stop, part.more, H.el('span', 'agent-dock__sep'),
       iconButton('Minimise', 'fa-solid fa-minus', () => minimise(key)),
+      part.wide,
       iconButton('Close (keeps running)', 'fa-solid fa-xmark', () => close(key)));
     part.frame = document.createElement('iframe');
     part.frame.className = 'agent-bar-panel__frame';
@@ -1516,7 +1519,9 @@
   function syncWide(win) {
     const tab = tabOf(win.key);
     const docked = Boolean(tab && tab.docked);
-    win.part.wide.lastChild.textContent = docked ? 'Float' : 'Dock to the side';
+    const label = docked ? 'Float' : 'Dock to the side';
+    win.part.wide.title = label;
+    win.part.wide.setAttribute('aria-label', label);
     win.part.wide.firstChild.className = docked ? 'fa-solid fa-window-restore' : 'fa-solid fa-table-columns';
   }
   // One window at a time can be docked to the side; docking another floats the first.
@@ -1545,6 +1550,7 @@
     fitRow();
     tile();
     saveTabs();
+    renderTabs();
     window.setTimeout(() => root.classList.remove(STILL_CLASS), 50);
   }
   function renderTabs() {
@@ -1554,9 +1560,11 @@
       dock.setAttribute('aria-label', 'Open sessions');
       document.body.appendChild(dock);
     }
+    // a window docked to the side and showing has no tab: its header is always on screen
+    const shown = tabs.filter((tab) => !(tab.open === true && tab.docked));
     dock.textContent = '';
-    dock.hidden = tabs.length === 0;
-    tabs.forEach((tab) => {
+    dock.hidden = shown.length === 0;
+    shown.forEach((tab) => {
       const info = describe(tab);
       const item = H.el('div', 'agent-dock__tab');
       // open: it has a window on screen; active: that window is the one in front

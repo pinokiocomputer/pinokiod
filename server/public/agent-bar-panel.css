@@ -550,8 +550,9 @@ html.agent-bar-panel-still body.app-page > .appcanvas {
 .agent-dock__more-row[data-row="where"] {
   display: none;
 }
+/* a phone has no side to dock to */
 @media only screen and (max-width: 768px) {
-  .agent-dock__more-row[data-row="wide"] {
+  .agent-dock__wide {
     display: none;
   }
 }
