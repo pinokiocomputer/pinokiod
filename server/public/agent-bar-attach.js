@@ -1,5 +1,5 @@
 // Agent bar: attaching files to what you send. On pages with the main sidebar
-// (Ask, Create app, Create plugin) and on app pages ("Ask AI about <app>").
+// (Ask, Create app, Create plugin) and on app pages ("Ask Pinokio about <app>").
 //
 // - Three ways in: the paperclip (shown only while you are in the bar), dropping
 //   a file on the top bar, and pasting a file or a screenshot into the prompt.

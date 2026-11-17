@@ -254,6 +254,13 @@
   // then scrolls. The box's height is passed on to the stylesheet.
   function fitTextarea(root, field, top, input) {
     const max = LINE_HEIGHT * MAX_LINES + 2;
+    // Whether the text needs more than one line (data-multi; the stylesheet then
+    // gives the text the box's full width and moves the controls to its bottom
+    // row). It is measured in the one-line layout, so the answer does not depend
+    // on the layout it selects.
+    root.dataset.multi = 'false';
+    input.style.height = 'auto';
+    root.dataset.multi = String(Boolean(input.value) && input.scrollHeight > LINE_HEIGHT + 4);
     input.style.height = 'auto';
     const wanted = input.value ? input.scrollHeight : 22;
     input.style.height = `${Math.max(22, Math.min(wanted, max))}px`;
@@ -814,6 +821,8 @@
     }
 
     function fitInput() {
+      // how wide the send button is, for the controls placed beside it
+      if (go.offsetWidth) root.style.setProperty('--agent-bar-go-w', `${go.offsetWidth}px`);
       fitTextarea(root, field, top, input);
     }
 
@@ -934,7 +943,12 @@
       createName.input.placeholder = state.item === 'create_plugin' ? 'e.g. my-plugin' : 'e.g. my-app';
       go.disabled = state.busy;
       go.textContent = '';
-      go.appendChild(faIcon(state.busy ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-arrow-up'));
+      // Its label is shown where the button sits in the folder row (see the
+      // stylesheet): making a folder is named, a plain Ask is the arrow alone.
+      go.append(
+        el('span', 'agent-bar__go-label', item.label),
+        faIcon(state.busy ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-arrow-up'),
+      );
       go.setAttribute('aria-label', state.busy ? 'Working' : item.send);
       go.title = state.busy ? '' : item.send;
       syncReady();

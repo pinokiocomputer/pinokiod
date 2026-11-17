@@ -3,6 +3,7 @@ const path = require('path')
 const { glob, sync, hasMagic } = require('glob-gitignore')
 const marked = require('marked')
 const matter = require('gray-matter');
+const RequestFile = require('./request_file')
 class Proto {
   constructor(kernel) {
     this.kernel = kernel
@@ -124,6 +125,12 @@ class Proto {
       let mod_path = this.kernel.path("prototype/system", projectType, startType)
       let mod = await this.kernel.require(mod_path)
       let response = await mod(payload, ondata, this.kernel)
+      // A new app whose agent is started with the user's words: the words are in
+      // SPEC.md, and the address carries the line that points to it instead
+      // (kernel/request_file.js, spec/requirements/request-files.md).
+      if (response && typeof response.success === "string") {
+        response.success = await RequestFile.pointAddressToSpec(response.success, payload.cwd)
+      }
 
       if (projectType === 'dns') {
         try {

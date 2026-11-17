@@ -85,6 +85,7 @@ const Setup = require("../kernel/bin/setup")
 const { createTerminalSessionHelpers } = require("./lib/terminal_session_helpers")
 const { createLauncherInstructionBootstrap } = require("./lib/launcher_instruction_bootstrap")
 const { createBrain } = require("./lib/brain")
+const RequestFile = require("../kernel/request_file")
 const { createTerminalGitResetHandler } = require("./lib/terminal_git_reset")
 const { createDesktopEventRouter } = require("./lib/desktop_event_router")
 const { deletePluginFolder } = require("./lib/plugin_delete")
@@ -9606,7 +9607,10 @@ class Server {
       params.set("cwd", targetPath)
       params.set("chrome", "full")
       if (prompt) {
-        params.set("prompt", prompt)
+        // Create plugin: the words are in SPEC.md, and the agent is started with
+        // the line that points to it (spec/requirements/request-files.md).
+        const requestLine = normalizedType === "create_plugin" ? await RequestFile.forSpec(targetPath, prompt) : null
+        params.set("prompt", requestLine || prompt)
       }
 
       return {

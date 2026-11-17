@@ -7,6 +7,7 @@
 //     me/preferences.md                 which app the user wants for which kind of task
 //     me/log.md                         one line per Ask
 //     me/files/<id>/                    the files given to, or made by, one Ask
+//     .pinokio-temp/requests/<id>.md    one Ask's request (kernel/request_file.js)
 //
 // What agents learn about an app is not kept here but in the app's own folder:
 //
@@ -17,13 +18,15 @@
 // app's skill is, writes the instruction files and adds a log line. It only
 // rewrites instruction files it wrote itself, and none of this bookkeeping can
 // stop an Ask. An Ask from an app's page runs in the app's own folder, so there
-// the place of the app's skill and the output folder are added to the request.
+// the place of the app's skill and the output folder are added to the request,
+// which is written into that folder's .pinokio-temp/requests.
 
 const fs = require("fs")
 const path = require("path")
 const crypto = require("crypto")
 const git = require("isomorphic-git")
 const ManagedSkills = require("../../kernel/managed_skills")
+const RequestFile = require("../../kernel/request_file")
 
 const LOG_PROMPT_LENGTH = 200
 const BRAIN_HEADING = "# Pinokio Brain"
@@ -202,8 +205,12 @@ const createBrain = ({ kernel, copyUploads, pluginHref }) => {
         request.push(`Attached files:\n${copied.map((name) => `- me/files/${id}/${name}`).join("\n")}`)
       }
     }
+    // The agent is started with one line that points to the request, which is
+    // in a file in this folder (spec/requirements/request-files.md).
+    let requestLine = ""
     if (request.length > 0) {
       request.push(`Output folder: me/files/${id}/`)
+      requestLine = await RequestFile.save(dir, id, request.join("\n\n"))
     }
 
     await attempt("instructions", () => writeInstructions(dir))
@@ -213,8 +220,8 @@ const createBrain = ({ kernel, copyUploads, pluginHref }) => {
     params.set("cwd", dir)
     params.set("chrome", "full")
     params.set("session", id)
-    if (request.length > 0) {
-      params.set("prompt", request.join("\n\n"))
+    if (requestLine) {
+      params.set("prompt", requestLine)
     }
     return {
       ok: true,
@@ -224,14 +231,26 @@ const createBrain = ({ kernel, copyUploads, pluginHref }) => {
   }
 
   // An Ask from an app's page. The agent runs in the app's folder, which the
-  // page starts itself; this hands back what the page adds to the request.
-  const prepareForApp = async ({ app, prompt, tool }) => {
-    const appStat = /^[^/\\:]+$/.test(app) && app !== "." && app !== ".."
-      ? await fs.promises.stat(kernel.path("api", app)).catch(() => null)
-      : null
+  // page starts itself; this writes the request into that folder and hands back
+  // the line the page starts the agent with (spec/requirements/request-files.md).
+  const prepareForApp = async ({ app, prompt, tool, files }) => {
+    const appDir = /^[^/\\:]+$/.test(app) && app !== "." && app !== ".." ? kernel.path("api", app) : ""
+    const appStat = appDir ? await fs.promises.stat(appDir).catch(() => null) : null
     if (!appStat || !appStat.isDirectory()) {
       const error = new Error("App not found.")
       error.status = 404
+      throw error
+    }
+    // only files the page uploaded for this app
+    const uploads = path.resolve(appDir, ".pinokio-temp", "uploads")
+    const attached = files.map((file) => (typeof file === "string" ? path.resolve(file) : ""))
+    const outside = attached.some((file) => {
+      const inside = file ? path.relative(uploads, file) : ""
+      return !inside || inside.startsWith("..") || path.isAbsolute(inside)
+    })
+    if (outside || (!prompt && attached.length === 0)) {
+      const error = new Error(outside ? "Attached files must be this app's uploads." : "The request is empty.")
+      error.status = 400
       throw error
     }
     const dir = brainRoot(kernel)
@@ -240,14 +259,20 @@ const createBrain = ({ kernel, copyUploads, pluginHref }) => {
     await makeFolders(dir)
 
     const { skill_dir, skill_state, app_version } = await describeApp(kernel, app)
+    const request = prompt ? [prompt] : []
+    if (attached.length > 0) {
+      request.push(`Attached files:\n${attached.map((file) => `- ${file}`).join("\n")}`)
+    }
+    request.push([
+      "Pinokio brain:",
+      `- This app's skill (skill_dir): ${skill_dir} (skill_state: ${skill_state}${app_version ? `, app_version: ${app_version}` : ""})`,
+      `- Output folder: ${path.resolve(dir, "me", "files", id)}`
+    ].join("\n"))
+    const requestLine = await RequestFile.save(appDir, id, request.join("\n\n"))
     await attempt("log", () => appendLog(dir, { id, now, tool, app, prompt }))
     return {
       ok: true,
-      append: [
-        "Pinokio brain:",
-        `- This app's skill (skill_dir): ${skill_dir} (skill_state: ${skill_state}${app_version ? `, app_version: ${app_version}` : ""})`,
-        `- Output folder: ${path.resolve(dir, "me", "files", id)}`
-      ].join("\n")
+      prompt: requestLine
     }
   }
 
@@ -258,7 +283,8 @@ const createBrain = ({ kernel, copyUploads, pluginHref }) => {
         prompt: typeof body.prompt === "string" ? body.prompt.trim() : "",
         tool: typeof body.tool === "string" ? body.tool : "",
         uploadToken: typeof body.uploadToken === "string" ? body.uploadToken.trim() : "",
-        app: typeof body.app === "string" ? body.app : ""
+        app: typeof body.app === "string" ? body.app : "",
+        files: Array.isArray(body.files) ? body.files : []
       }
       res.json(await (ask.app ? prepareForApp(ask) : prepare(ask)))
     } catch (error) {

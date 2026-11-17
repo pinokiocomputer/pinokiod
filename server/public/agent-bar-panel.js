@@ -382,6 +382,7 @@
       chip.type = 'button';
       chip.append(H.el('span', 'agent-bar__dot'), H.el('span', 'agent-bar__running-count'), H.el('span', 'agent-bar__running-word', 'running'));
       chip.addEventListener('click', () => setMenu(!menuOpen));
+      chip.addEventListener('pointerenter', loadAppIcons);
     }
     if (chip.parentNode !== top) top.insertBefore(chip, top.querySelector('.agent-bar__agent'));
     if (!menu) {
@@ -409,18 +410,72 @@
     chip.classList.toggle('is-open', menuOpen);
     if (!menuOpen) return;
     bar.closeMenus();
+    loadAppIcons();
     renderMenu();
     refresh();
+  }
+
+  // Each app's icon and title, for the app headings in the list. Asked for once per
+  // page, when the pointer first reaches "N running" or the list is first opened.
+  let appIcons = null;
+  let appTitles = null;
+  function loadAppIcons() {
+    if (appIcons) return;
+    appIcons = new Map();
+    appTitles = new Map();
+    fetch('/info/apps')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload) => {
+        (payload && Array.isArray(payload.apps) ? payload.apps : []).forEach((app) => {
+          if (app && app.name && app.icon) appIcons.set(app.name, app.icon);
+          if (app && app.name && app.title) appTitles.set(app.name, app.title);
+        });
+        if (menuOpen) renderMenu();
+      })
+      .catch(() => {});
+  }
+  // A heading of the list. An app's starts with the app's icon. Its name is the
+  // app's title: placeOf() only finds that on the home page, whose rows carry it;
+  // on any other page it has the folder's name, and the title comes from the list.
+  function placeTitle(place) {
+    const title = H.el('div', 'agent-bar__menu-title');
+    const name = (place.name === place.folder && appTitles && appTitles.get(place.folder)) || place.name;
+    let src = (place.folder && appIcons && appIcons.get(place.folder)) || '';
+    // an app without an icon of its own has Pinokio's, which comes in two colours
+    if (src === '/pinokio-black.png' && document.body.classList.contains('dark')) src = '/pinokio-white.png';
+    if (!src) {
+      title.textContent = name;
+      return title;
+    }
+    title.classList.add('agent-bar__menu-title--app');
+    const img = H.el('img', 'agent-bar__menu-title-icon');
+    img.alt = '';
+    img.src = src;
+    img.addEventListener('error', () => img.remove());
+    title.append(img, H.el('span', 'agent-bar__menu-title-text', name));
+    return title;
   }
 
   function rowFor(session) {
     const icon = H.toolIcon({ iconSrc: session.iconSrc, iconClass: session.iconClass });
     const said = asked[session.key];
+    // Two lines: what was asked (the agent's name when that is not known) with the
+    // row's whole width, then the agent, how long ago it started, and whether its
+    // window is on screen.
     const notes = [];
     if (said) notes.push(session.label);
     else if (session.placeKind === 'workspace') notes.push(session.placeName);
-    notes.push(isOpen(session.key) ? 'On screen' : H.timeAgo(session.start));
-    const row = H.menuRow(icon, said ? snippet(said, 36) : session.label, notes.filter(Boolean).join(' · '), false, () => {
+    notes.push(H.timeAgo(session.start));
+    if (isOpen(session.key)) notes.push('on screen');
+    const row = H.el('button', 'agent-bar__row');
+    row.type = 'button';
+    const text = H.el('span', 'agent-dock__listtext');
+    text.append(
+      H.el('span', 'agent-dock__listline', said ? snippet(said, 200) : session.label),
+      H.el('span', 'agent-dock__listsub', notes.filter(Boolean).join(' · ')),
+    );
+    row.append(icon, text);
+    row.addEventListener('click', () => {
       setMenu(false);
       show(session);
     });
@@ -444,13 +499,13 @@
       const name = session.placeKind === 'plugin' ? `Plugin: ${session.placeName}` : session.placeName;
       let place = places.find((item) => item.name === name);
       if (!place) {
-        place = { name, sessions: [] };
+        place = { name, folder: session.placeKind === 'app' ? session.folder : '', sessions: [] };
         places.push(place);
       }
       place.sessions.push(session);
     });
     places.forEach((place) => {
-      menu.appendChild(H.el('div', 'agent-bar__menu-title', place.name));
+      menu.appendChild(placeTitle(place));
       place.sessions.forEach((session) => menu.appendChild(rowFor(session)));
     });
   }
@@ -1176,8 +1231,11 @@
     const session = url ? sessionAt(url, settings.label) : null;
     if (!session) return false;
     const address = `${url.pathname}${url.search}`;
-    if (prompt) {
-      asked[session.key] = prompt;
+    // What the session is listed by is the user's words (`said`), not the line
+    // the agent is started with (spec/requirements/request-files.md).
+    const said = typeof settings.said === 'string' ? settings.said.trim() : prompt;
+    if (said) {
+      asked[session.key] = said;
       write(STORE_ASKED, asked);
     }
     if (settings.launch) {
@@ -1198,7 +1256,7 @@
       // a send: starts the agent with the prompt
       openWithAgent: (payload) => {
         if (!payload || typeof payload.agentHref !== 'string' || !payload.agentHref) return false;
-        return openFromUrl(payload.agentHref, { prompt: payload.prompt || '', launch: true });
+        return openFromUrl(payload.agentHref, { prompt: payload.prompt || '', said: payload.said, launch: true });
       },
       // a new shell, with a session of its own
       openShellTool: (shell) => {

@@ -6,7 +6,7 @@
 //      the app details and the resource switches (the page's own popovers).
 //   2. "News": the navbar's Feed button becomes a row at the bottom of that card.
 //      It clicks the same button, so the same panel opens and closes.
-//   3. The navbar gets the "Ask AI about <app>" bar in place of the Ask AI button:
+//   3. The navbar gets the "Ask Pinokio about <app>" bar in place of the Ask AI button:
 //      an input, a small agent icon and a send arrow. Nothing opens on click.
 //      Run: a send opens the chosen agent with the prompt in the docked window
 //           (window.PinokioAgentDock, see agent-bar-panel.js). Without it, in the
@@ -324,8 +324,8 @@
     const input = el('textarea', 'agent-bar__input');
     input.rows = 1;
     input.autocomplete = 'off';
-    input.placeholder = `Ask AI about ${appName}…`;
-    input.setAttribute('aria-label', `Ask AI about ${appName}`);
+    input.placeholder = `Ask Pinokio about ${appName}…`;
+    input.setAttribute('aria-label', `Ask Pinokio about ${appName}`);
     const running = el('button', 'agent-bar__running');
     running.type = 'button';
     running.hidden = true;
@@ -677,7 +677,11 @@
     // One send at a time: a second Enter while the agents are still being read
     // must not start a second agent.
     let sending = false;
-    async function submit() {
+    // `given` is text another part of the page sends for the user (Get Help's
+    // Ask AI). It goes out exactly as if it had been typed here; what is in the
+    // box, and any files attached to it, are left as they are.
+    async function submit(given) {
+      const asked = typeof given === 'string' ? given.trim() : null;
       if (state.busy || sending) return;
       sending = true;
       state.menu = null;
@@ -695,7 +699,7 @@
         return;
       }
       setMsg('');
-      const prompt = input.value.trim();
+      const prompt = asked === null ? input.value.trim() : asked;
       state.busy = true;
       render();
       try {
@@ -706,30 +710,39 @@
           return;
         }
         // Attached files go into the app's own temp folder first (see
-        // agent-bar-attach.js); the end of the prompt tells the agent where they are.
-        const attached = await shared.attachments.paths(appId);
-        let text = attached.length
-          ? `${prompt}${prompt ? '\n\n' : ''}Attached files:\n${attached.map((file) => `- ${file}`).join('\n')}`
-          : prompt;
-        // Pinokio adds where this app's skill is and where to save output
-        // (server/lib/brain.js). If that fails the Ask still goes out without it.
-        const brain = !appId || !text ? null : await fetch('/brain/ask', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ app: appId, prompt, tool: tool.value }),
-        }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
-        if (brain && typeof brain.append === 'string') text += `\n\n${brain.append}`;
+        // agent-bar-attach.js).
+        const attached = asked === null ? await shared.attachments.paths(appId) : [];
+        // Pinokio writes the request into a file in the app's folder: the words,
+        // where the attached files are, where this app's skill is and where to
+        // save output (server/lib/brain.js). The agent is started with the one
+        // line that points to that file, never with the request itself
+        // (spec/requirements/request-files.md). Nothing is sent if that fails.
+        let text = '';
+        if (prompt || attached.length) {
+          if (!appId) throw new Error('This page does not know which app it is on.');
+          const response = await fetch('/brain/ask', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ app: appId, prompt, tool: tool.value, files: attached }),
+          });
+          const brain = await response.json().catch(() => null);
+          if (!response.ok || !brain || typeof brain.prompt !== 'string' || !brain.prompt) {
+            throw new Error(brain && typeof brain.error === 'string' && brain.error ? brain.error : 'Failed to prepare the Ask.');
+          }
+          text = brain.prompt;
+        }
         if (drawer) {
           // its own session, so a session that is already running is left alone
           const opened = drawer.openWithAgent({
             agentHref: withParam(tool.href, 'session', newSession()),
             prompt: text,
+            said: prompt, // what the dock lists the session by: the user's words
             workspaceCwd,
           });
           if (opened === false) throw new Error('Could not launch this plugin.');
-          shared.attachments.clear();
+          if (asked === null) shared.attachments.clear();
           state.busy = false;
-          input.value = '';
+          if (asked === null) input.value = '';
           leave();
           render();
           window.setTimeout(loadSessions, 1500);
@@ -748,6 +761,9 @@
         setMsg(error && error.message ? error.message : 'Failed to continue.', 'error');
       }
     }
+
+    // Get Help's Ask AI (logs.js, in a frame of this page) sends its question here.
+    window.PinokioAgentBarApp.ask = (text) => submit(String(text == null ? '' : text));
 
     running.addEventListener('click', () => toggleMenu('running'));
     agentButton.addEventListener('click', () => toggleMenu('agent'));

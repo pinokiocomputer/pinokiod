@@ -699,3 +699,90 @@ html[data-dock-resize="bl"], html[data-dock-resize="bl"] * {
 .agent-bar-panel[data-open="true"]:not([data-front="true"]):not([data-docked="true"]) .agent-bar-panel__header {
   opacity: 0.72;
 }
+/* ---- the running list ----
+   A heading names where its sessions run. It is a name (often a long one), so it
+   is written as one, at the text's full strength, and not as a small capital
+   label. A line separates one place from the next. */
+.agent-bar__menu--running .agent-bar__menu-title {
+  position: relative;
+  padding: 8px 8px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--agent-bar-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-bar__menu--running .agent-bar__menu-title:not(:first-child) {
+  margin-top: 6px;
+  padding-top: 13px;
+}
+.agent-bar__menu--running .agent-bar__menu-title:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  border-top: 1px solid var(--agent-bar-border);
+}
+/* an app's heading starts with the app's icon, in a frame of one size whatever
+   the icon's own shape, so the headings line up */
+.agent-bar__menu--running .agent-bar__menu-title--app {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-bar__menu-title-icon {
+  flex: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--agent-bar-chip);
+  object-fit: contain;
+}
+.agent-bar__menu-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A row is set in from its heading, so that its icon starts where the heading's
+   text does (the heading's 20px icon and 8px gap): the heading reads as the
+   place, and the rows under it as what runs there. */
+.agent-bar__menu--running .agent-dock__listrow {
+  margin-left: 28px;
+}
+/* a row: two lines beside the agent's icon */
+.agent-bar__menu--running .agent-bar__row {
+  height: auto;
+  min-height: 44px;
+  padding: 5px 8px;
+}
+.agent-dock__listtext {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.agent-dock__listline,
+.agent-dock__listsub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-dock__listline {
+  color: var(--agent-bar-text);
+}
+.agent-dock__listsub {
+  font-size: 12px;
+  color: var(--agent-bar-muted);
+}
+/* The home rows' "N terminals online" buttons (index.ejs) are not shown: the
+   running list has the same sessions, on every page. Hidden here, not removed. */
+.home-app-line .menu-btns > .btn.terminals-link {
+  display: none !important;
+}

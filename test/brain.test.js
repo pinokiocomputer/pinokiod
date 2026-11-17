@@ -48,6 +48,10 @@ const ask = (brain, body = {}) => new Promise((resolve) => {
   brain.handleAsk({ body: { prompt: "p", tool: "claude", ...body } }, res)
 })
 const query = (answer) => new URL(answer.url, "http://x").searchParams
+// spec/requirements/request-files.md: the agent gets this line, the request is in the file
+const requestPath = (id) => `.pinokio-temp/requests/${id}.md`
+const requestLine = (id) => `My message is in ${requestPath(id)}. Read it and respond as if I had typed it here.`
+const requestIn = (dir, id) => fs.readFileSync(path.join(dir, ".pinokio-temp", "requests", `${id}.md`), "utf8")
 const seen = async (kernel, name) => (await Brain.addSkills(kernel, [{ app_id: name }]))[0]
 const logLines = (dir) => fs.readFileSync(path.join(dir, "me", "log.md"), "utf8").trim().split("\n")
 const tree = (dir) => fs.readdirSync(dir).sort().join(" ")
@@ -71,14 +75,16 @@ test("a top-bar Ask starts in the brain with the request and a log line", async 
     assert.equal(query(a).get("cwd"), t.dir)
     assert.equal(query(a).get("chrome"), "full")
     assert.match(id, /^\d{8}-[a-f0-9]{8}$/)
-    assert.equal(query(a).get("prompt"), `say hello\n\nOutput folder: me/files/${id}/`)
-    assert.equal(tree(t.dir), "AGENTS.md CLAUDE.md GEMINI.md me")
+    assert.equal(query(a).get("prompt"), requestLine(id), "the agent is started with the request line, not the request")
+    assert.equal(requestIn(t.dir, id), `say hello\n\nOutput folder: me/files/${id}/\n`)
+    assert.equal(tree(t.dir), ".pinokio-temp AGENTS.md CLAUDE.md GEMINI.md me")
     assert.equal(tree(path.join(t.dir, "me")), "files log.md")
     assert.equal(fs.existsSync(path.join(t.dir, "me", "files", id)), false, "the output folder is named, not created")
     assert.match(logLines(t.dir)[0], new RegExp(`^- \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d \\| ${id} \\| claude \\| say hello$`))
 
     const empty = await ask(t.brain, { prompt: "" })
     assert.equal(query(empty).get("prompt"), null)
+    assert.equal(tree(path.join(t.dir, ".pinokio-temp", "requests")), `${id}.md`, "an empty request has no file")
   })
 })
 
@@ -86,17 +92,34 @@ test("attached files are copied into the Ask's folder and named in the request",
   await withHome({ copyUploads: async (token, dir) => { fs.writeFileSync(path.join(dir, "a.jpg"), "x"); return ["a.jpg"] } }, async (t) => {
     const a = await ask(t.brain, { prompt: "crop", uploadToken: "a".repeat(32) })
     const id = query(a).get("session")
-    assert.equal(query(a).get("prompt"), `crop\n\nAttached files:\n- me/files/${id}/a.jpg\n\nOutput folder: me/files/${id}/`)
+    assert.equal(query(a).get("prompt"), requestLine(id))
+    assert.equal(requestIn(t.dir, id), `crop\n\nAttached files:\n- me/files/${id}/a.jpg\n\nOutput folder: me/files/${id}/\n`)
     assert.equal(fs.existsSync(path.join(t.dir, "me", "files", id, "a.jpg")), true)
   })
   await withHome({}, async (t) => {
     const a = await ask(t.brain, { prompt: "nothing copied", uploadToken: "a".repeat(32) })
     assert.equal(fs.existsSync(path.join(t.dir, "me", "files", query(a).get("session"))), false)
-    assert.equal(query(a).get("prompt").includes("Attached files"), false)
+    assert.equal(requestIn(t.dir, query(a).get("session")).includes("Attached files"), false)
   })
 })
 
-test("only an unknown tool, the brain folder or a failed copy can stop a top-bar Ask", async () => {
+test("an Ask whose request file cannot be written is not sent", async () => {
+  await withHome({}, async (t) => {
+    fs.mkdirSync(t.dir, { recursive: true })
+    fs.writeFileSync(path.join(t.dir, ".pinokio-temp"), "not a folder")
+    const a = await ask(t.brain)
+    assert.deepEqual([a.code, a.ok, "url" in a], [500, false, false])
+
+    const app = path.join(t.api, "Thing")
+    fs.mkdirSync(app, { recursive: true })
+    fs.writeFileSync(path.join(app, ".pinokio-temp"), "not a folder")
+    const b = await ask(t.brain, { app: "Thing" })
+    assert.deepEqual([b.code, b.ok, "prompt" in b], [500, false, false])
+    assert.equal(fs.existsSync(path.join(t.dir, "me", "log.md")), false, "an Ask that was not sent is not logged")
+  })
+})
+
+test("only an unknown tool, the brain folder, a failed copy or the request file can stop a top-bar Ask", async () => {
   await withHome({ pluginHref: () => { throw Object.assign(new Error("No such plugin."), { status: 400 }) } }, async (t) => {
     const a = await ask(t.brain)
     assert.deepEqual([a.code, a.ok, a.error], [400, false, "No such plugin."])
@@ -230,21 +253,42 @@ test("the version covers the app's folder and the code repositories it keeps", a
   })
 })
 
-test("an app-page Ask gets back only what the page adds to the request", async () => {
+test("an app-page Ask writes the request into the app's folder and gets back the request line", async () => {
   await withHome({}, async (t) => {
     const app = path.join(t.api, "Plain")
     const version = await commit(app, "pinokio.js", "1")
     skill(app, "older")
     const a = await ask(t.brain, { app: "Plain", prompt: "say hi" })
     const id = logLines(t.dir)[0].split(" | ")[1]
-    assert.deepEqual(Object.keys(a).sort(), ["append", "code", "ok"])
-    assert.equal(a.append, `Pinokio brain:\n- This app's skill (skill_dir): ${path.join(app, ".pinokio-skill")} (skill_state: check, app_version: ${version})\n- Output folder: ${path.join(t.dir, "me", "files", id)}`)
+    const brainLines = (appDir, state, outputId) => `Pinokio brain:\n- This app's skill (skill_dir): ${path.join(appDir, ".pinokio-skill")} (skill_state: ${state})\n- Output folder: ${path.join(t.dir, "me", "files", outputId)}`
+    assert.deepEqual(Object.keys(a).sort(), ["code", "ok", "prompt"])
+    assert.equal(a.prompt, requestLine(id))
+    assert.equal(requestIn(app, id), `say hi\n\n${brainLines(app, `check, app_version: ${version}`, id)}\n`)
     assert.match(logLines(t.dir)[0], new RegExp(`\\| ${id} \\| claude in Plain \\| say hi$`))
     assert.equal(tree(t.dir), "me", "the instruction files are not written")
 
     fs.mkdirSync(path.join(t.api, "NoGit"))
-    const plain = await ask(t.brain, { app: "NoGit", prompt: "x" })
-    assert.ok(plain.append.includes("(skill_state: none)\n"), "no version, so none is named")
+    const noGit = path.join(t.api, "NoGit")
+    await ask(t.brain, { app: "NoGit", prompt: "x" })
+    const plainId = logLines(t.dir)[1].split(" | ")[1]
+    assert.ok(requestIn(noGit, plainId).includes("(skill_state: none)\n"), "no version, so none is named")
+
+    // files the page uploaded for this app are named in the request; with no words they are still a request
+    const upload = path.join(noGit, ".pinokio-temp", "uploads", "t", "a.png")
+    await ask(t.brain, { app: "NoGit", prompt: "", files: [upload] })
+    const fileId = logLines(t.dir)[2].split(" | ")[1]
+    assert.equal(requestIn(noGit, fileId), `Attached files:\n- ${upload}\n\n${brainLines(noGit, "none", fileId)}\n`)
+
+    // anything else is refused and nothing is written
+    const before = tree(path.join(noGit, ".pinokio-temp", "requests"))
+    for (const files of [[path.join(noGit, "pinokio.js")], [path.join(noGit, ".pinokio-temp", "uploads")], [path.join(noGit, ".pinokio-temp", "uploads", "..", "..", "x")], [path.join(t.api, "Plain", ".pinokio-temp", "uploads", "t", "a.png")], [7]]) {
+      const refused = await ask(t.brain, { app: "NoGit", prompt: "x", files })
+      assert.deepEqual([refused.code, refused.ok], [400, false], JSON.stringify(files))
+    }
+    const emptyAsk = await ask(t.brain, { app: "NoGit", prompt: "", files: [] })
+    assert.deepEqual([emptyAsk.code, emptyAsk.ok], [400, false], "an empty request is not an Ask")
+    assert.equal(tree(path.join(noGit, ".pinokio-temp", "requests")), before)
+    assert.equal(logLines(t.dir).length, 3)
   })
   await withHome({}, async (t) => {
     fs.mkdirSync(path.join(t.api, "Thing"), { recursive: true })

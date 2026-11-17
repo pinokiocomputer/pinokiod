@@ -854,3 +854,119 @@ body.dark.is-home form.home-search-form input[type="search"]:focus {
     background: rgba(255, 255, 255, 0.13) !important;
   }
 }
+
+/* Dark theme: once it can be pressed, send is filled with the accent's gold and
+   its text is dark, the counterpart of the light theme's solid dark button. On
+   the dark theme's own faint tile it looks like a selected nav button, which is
+   a passive state. While it cannot be pressed yet, or is working, it keeps that
+   tile. Only this button is changed: the accent colours themselves also style
+   other things. Not the app page's bar, whose send has no "not ready" state. */
+body.dark .agent-bar:not([data-item="ask_app"]) button.agent-bar__go:not(.is-waiting):not(:disabled) {
+  background: var(--agent-bar-primary-fg);
+  color: #1b1c1d;
+}
+
+/* the send button's label: only shown with the folder row (below) */
+.agent-bar__go-label {
+  display: none;
+}
+
+/* ---- the bottom row ----
+   On one line of Ask everything sits in a row: mode, text, controls. Two things
+   change that, on wide screens and not in the app page's bar:
+
+   The folder row is showing (Create app, Create plugin, Download; data-footer).
+   Send is then a button that names what it does, because it makes a folder and
+   starts an agent in it.
+
+   The text needs more than one line (data-multi, set by fitTextarea). In a row,
+   the controls would sit on the text's last line and every line would be pushed
+   in by the mode chip's width. So the mode (and "N running", at the right) is
+   one row and the text, at the box's full width, the next.
+
+   In both cases the paperclip, the agent and send get a row of their own at the
+   bottom of the box, at its right end. They are not put in the folder row: at
+   the box's full width that row is already filled by a folder name and the note
+   beside it ("Creates api/<name>").
+
+   Nothing is hidden and nothing moves in the markup: the controls are placed
+   against the box's bottom edge, each beside the next (--agent-bar-go-w is the
+   send button's width, set by the script). */
+@media only screen and (min-width: 769px) {
+  /* a row of their own, 36px like the folder row */
+  .agent-bar:is([data-multi="true"], [data-footer="true"]):not([data-item="ask_app"]) .agent-bar__field {
+    padding-bottom: 36px;
+  }
+  .agent-bar:is([data-multi="true"], [data-footer="true"]):not([data-item="ask_app"]) .agent-bar__attach,
+  .agent-bar:is([data-multi="true"], [data-footer="true"]):not([data-item="ask_app"]) .agent-bar__agent,
+  .agent-bar:is([data-multi="true"], [data-footer="true"]):not([data-item="ask_app"]) .agent-bar__go {
+    position: absolute;
+    bottom: 7px;
+  }
+  .agent-bar:is([data-multi="true"], [data-footer="true"]):not([data-item="ask_app"]) .agent-bar__go {
+    right: 8px;
+  }
+  .agent-bar:is([data-multi="true"], [data-footer="true"]):not([data-item="ask_app"]) .agent-bar__agent {
+    right: calc(14px + var(--agent-bar-go-w, 22px));
+    width: 38px;
+    box-sizing: border-box;
+    justify-content: center;
+  }
+  .agent-bar:is([data-multi="true"], [data-footer="true"]):not([data-item="ask_app"]) .agent-bar__attach {
+    right: calc(58px + var(--agent-bar-go-w, 22px));
+  }
+  /* the agent's list hangs below the box, where its button now is */
+  .agent-bar:is([data-multi="true"], [data-footer="true"]):not([data-item="ask_app"]) .agent-bar__menu[data-menu="agent"] {
+    top: calc(var(--agent-bar-field-h, 30px) + 6px);
+  }
+
+  /* with the folder row, send is named */
+  .agent-bar[data-footer="true"]:not([data-item="ask_app"]) .agent-bar__go {
+    bottom: 6px;
+    width: auto;
+    height: 24px;
+    gap: 6px;
+    padding: 0 11px;
+    border-radius: 12px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .agent-bar[data-footer="true"]:not([data-item="ask_app"]) .agent-bar__go-label {
+    display: inline;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* more than one line */
+  .agent-bar[data-multi="true"]:not([data-item="ask_app"]) .agent-bar__top {
+    flex-wrap: wrap;
+    row-gap: 5px;
+    padding: 4px 4px 6px;
+  }
+  .agent-bar[data-multi="true"]:not([data-item="ask_app"]) .agent-bar__input {
+    order: 1;
+    flex: 0 0 100%;
+    padding: 1px 9px;
+  }
+  .agent-bar[data-multi="true"]:not([data-item="ask_app"]) .agent-bar__running {
+    align-self: center;
+    margin-left: auto;
+  }
+  /* its list hangs from it, as on one line */
+  .agent-bar[data-multi="true"]:not([data-item="ask_app"]) .agent-bar__menu--running {
+    top: 32px;
+  }
+  /* While you are in it, the page behind is dimmed, so the box reads as a panel
+     over the page and not as part of it. Clicks pass through to the page. */
+  .agent-bar[data-multi="true"][data-engaged="true"]:not([data-item="ask_app"]) .agent-bar__inner::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background: rgba(15, 23, 42, 0.22);
+    pointer-events: none;
+  }
+  body.dark .agent-bar[data-multi="true"][data-engaged="true"]:not([data-item="ask_app"]) .agent-bar__inner::before {
+    background: rgba(0, 0, 0, 0.45);
+  }
+}

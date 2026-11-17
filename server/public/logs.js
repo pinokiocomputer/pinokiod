@@ -1203,9 +1203,31 @@
       const index = launcher.selectedToolIndex
       return Number.isFinite(index) && index >= 0 ? this.askAiTools[index] || null : null
     }
+    // The bar of the app page this report is shown in ("Ask Pinokio about
+    // <app>", agent-bar-app.js), if there is one.
+    appPageBar() {
+      try {
+        let frame = window
+        while (frame.parent && frame.parent !== frame) {
+          frame = frame.parent
+          if (frame.PinokioAgentBarApp && typeof frame.PinokioAgentBarApp.ask === 'function') {
+            return frame.PinokioAgentBarApp
+          }
+        }
+      } catch (_) {}
+      return null
+    }
     async openAskAiModal() {
       if (!this.currentMarkdown && !this.reviewMarkdown) {
         this.updateDraftSizeReview()
+        return
+      }
+      // On an app page the question goes out through the page's own bar, exactly
+      // as if it had been typed there, and the session opens in the page's agent
+      // window. The dialog below is what a Logs page without that bar still uses.
+      const appBar = this.appPageBar()
+      if (appBar) {
+        appBar.ask(ASK_AI_DEFAULT_PROMPT)
         return
       }
       this.setAskAiBusy(true)
