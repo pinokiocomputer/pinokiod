@@ -1,6 +1,10 @@
 (function (global) {
+  // xterm sends scrolling as SGR mouse reports or repeated Up/Down keys.
+  // Ignore whole chunks of those reports when building the tab preview.
+  const scrollInput = /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x1b(?:\[|O)[AB])+$/
+
   function processTerminalInputData(data, handlers) {
-    if (!data || typeof data !== 'string' || !handlers) {
+    if (!data || typeof data !== 'string' || !handlers || scrollInput.test(data)) {
       return
     }
     const capture = typeof handlers.capture === 'function' ? handlers.capture : function () {}

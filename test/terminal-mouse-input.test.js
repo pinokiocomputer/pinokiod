@@ -172,6 +172,21 @@ test('a finger drag scrolls a program that tracks the mouse on the normal screen
   assert.deepEqual(wheel, [1, 1])
 })
 
+test('scrolling before a paste keeps mouse reports and arrow keys out of the tab preview', (t) => {
+  const { window } = page(t)
+  for (const script of ['terminal_input_utils.js', 'terminal_input_tracker.js']) {
+    window.eval(fs.readFileSync(path.resolve(__dirname, '../server/public', script), 'utf8'))
+  }
+  const tracker = new window.TerminalInputTracker()
+  const previews = []
+  tracker.submit = (line) => previews.push(line)
+  const handlers = { capture: (text) => tracker.capture(text) }
+  for (const chunk of ['echo ', '\x1b[<64;12;5M', '\x1b[<0;12;5m', '\x1b[A\x1b[B', '\x1bOA\x1bOB', '[A\r']) {
+    window.processTerminalInputData(chunk, handlers)
+  }
+  assert.deepEqual(previews, ['echo [A'])
+})
+
 test('at a shell prompt a finger drag is left to the terminal and sends nothing', (t) => {
   const { wheel, touch, attach, screenSize } = page(t)
   attach()
