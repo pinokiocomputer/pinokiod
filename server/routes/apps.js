@@ -7,6 +7,7 @@ const multer = require('multer')
 const FormData = require('form-data')
 const sanitize = require('sanitize-filename')
 const AppLogReportService = require('../lib/app_log_report')
+const Brain = require('../lib/brain')
 
 const DEFAULT_PEER_PORT = 42000
 const DEFAULT_PEER_TIMEOUT_MS = 2500
@@ -822,6 +823,11 @@ module.exports = function registerAppRoutes(app, { registry, preferences, appSea
       limit,
       source: req.$source || null
     })
+    // where each app's saved skill is; not for another Pinokio asking, since the
+    // paths mean nothing on its machine
+    if (!req.get('x-pinokio-peer')) {
+      payload.apps = await Brain.addSkills(appSearch.kernel, payload.apps)
+    }
     const localSource = buildSource(currentPeerHost(), true)
     payload.apps = Array.isArray(payload.apps)
       ? payload.apps.map((appResult) => decorateSearchResult(appResult, localSource))

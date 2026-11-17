@@ -196,15 +196,17 @@ Follow these sections in order:
 
 ### 4. Using Apps
 - Create or reuse one app-specific skill folder for the selected app:
-  - `<current_working_directory>/pinokio_agent/skills/<scope>/<app_id>/`
+  - if a `skill_dir` is given for the app, in its search result or in the request, that folder is the app-specific skill folder; use it exactly as given
+  - otherwise `<current_working_directory>/pinokio_agent/skills/<scope>/<app_id>/`
 - App-specific skill folder structure:
   - `SKILL.md`: persistent, shareable across machines, not tied to a specific host, filesystem, or path, app-specific delta relative to the workspace/root Pinokio instructions
     - include frontmatter with only:
       - `name`: short stable app-specific skill name using lowercase letters, digits, and hyphens only; derive it from a normalized app identity such as `<scope>-<app_id>` and keep it under 64 characters
       - `description`: one clear sentence describing what this app-specific skill does and when it should be used
+      - `version`: the `app_version` given with the `skill_dir`, when there is one
   - optional `clients/`: reusable local client files
   - optional `references/`: saved API artifacts such as OpenAPI specs, Gradio config, or concise notes
-  - outputs: `<app_skill_folder>/output/<target_host>/...`
+  - outputs: the output folder named in the request when there is one, otherwise `<app_skill_folder>/output/<target_host>/...`
 
 - Saved app-specific `SKILL.md` policy:
   - treat it as a persistent, shareable delta relative to the workspace/root Pinokio instructions
@@ -235,6 +237,7 @@ Follow these sections in order:
   - do not add sections such as `Launch command`, `Poll status`, or `Base URL` unless the app has a genuine app-specific exception that is not already covered by the workspace/root Pinokio instructions
 
 - Reuse an existing app-specific skill when possible:
+  - if a `skill_state` comes with the `skill_dir`: `none` means nothing is saved yet, `current` means the saved skill can be used as it is, and `check` means it was written for a different or unknown version of the app, so verify it against the running app before relying on it and then set its `version` to the current `app_version`
   - if `<app_skill_folder>/SKILL.md` exists and still describes the app's current API correctly and still follows this policy, read it first and follow it
   - if the folder already contains a reusable client for the needed operation and it still works against the current app API and does not hardcode per-run values, reuse that client
   - if the folder has no `SKILL.md`, or the saved instructions or saved client no longer match the current API or this policy, rediscover the app interface and rewrite the app-specific skill folder

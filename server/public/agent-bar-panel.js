@@ -183,6 +183,8 @@
   function placeOf(rawPath) {
     const path = cleanPath(rawPath);
     const match = path.match(/^(.*?\/(api|workspaces|plugin)\/([^/]+))(?:\/|$)/);
+    // the brain: the one folder every Ask from the home bar runs in
+    if (!match && /\/brain$/.test(path)) return { placeKind: 'ask', placeName: 'Ask', folder: '', rootPath: path };
     if (!match) return { placeKind: 'workspace', placeName: path.split('/').filter(Boolean).pop() || 'folder', folder: '', rootPath: path };
     if (match[2] === 'workspaces') return { placeKind: 'workspace', placeName: match[3], folder: match[3], rootPath: match[1] };
     if (match[2] === 'plugin') return { placeKind: 'plugin', placeName: match[3], folder: match[3], rootPath: match[1] };
@@ -566,8 +568,8 @@
   function describe(session) {
     const said = asked[session.key];
     const agent = session.label;
-    // On its own app's page the app's name says nothing
-    if (APP && session.placeKind === 'app' && cleanPath(session.rootPath) === cleanPath(appCwd)) {
+    // On its own app's page the app's name says nothing; nor does the folder of a home Ask
+    if (session.placeKind === 'ask' || (APP && session.placeKind === 'app' && cleanPath(session.rootPath) === cleanPath(appCwd))) {
       return { title: said ? snippet(said, 70) : agent, sub: said ? `${agent} · started ${H.timeAgo(session.start)}` : `started ${H.timeAgo(session.start)}` };
     }
     if (session.placeKind === 'workspace') {

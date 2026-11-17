@@ -84,6 +84,7 @@ const WorkspaceStatusManager = require("../kernel/workspace_status")
 const Setup = require("../kernel/bin/setup")
 const { createTerminalSessionHelpers } = require("./lib/terminal_session_helpers")
 const { createLauncherInstructionBootstrap } = require("./lib/launcher_instruction_bootstrap")
+const { createBrain } = require("./lib/brain")
 const { createTerminalGitResetHandler } = require("./lib/terminal_git_reset")
 const { createDesktopEventRouter } = require("./lib/desktop_event_router")
 const { deletePluginFolder } = require("./lib/plugin_delete")
@@ -11890,6 +11891,12 @@ class Server {
         })
       }
     }))
+    const brain = createBrain({
+      kernel: this.kernel,
+      copyUploads: copyLauncherUploadsToDir,
+      pluginHref: resolveUniversalLauncherPluginHref
+    })
+    this.app.post("/brain/ask", ex(brain.handleAsk))
     this.app.post("/launcher/prepare", ex(async (req, res) => {
       try {
         const body = req.body && typeof req.body === "object" ? req.body : {}

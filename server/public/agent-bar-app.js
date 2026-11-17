@@ -286,8 +286,17 @@
     const isRun = Boolean(askTab || document.getElementById('ask-ai-drawer'));
     const cwdSource = askTab || document.querySelector('[data-workspace-cwd]');
     const workspaceCwd = cwdSource && cwdSource.dataset.workspaceCwd ? cwdSource.dataset.workspaceCwd.trim() : '';
-    // the app's id is its folder's name (what Pinokio's own app requests go by)
-    const appId = workspaceCwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || '';
+    // the app's id is its folder's name (what Pinokio's own app requests go by).
+    // Dev mode has no element that carries the folder, so there it is read from
+    // the page's own address, /p/<folder>/dev.
+    const appId = workspaceCwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || (() => {
+      const page = window.location.pathname.match(/^\/p\/([^/]+)/);
+      try {
+        return page ? decodeURIComponent(page[1]) : '';
+      } catch (_) {
+        return '';
+      }
+    })();
     // The dock (agent-bar-panel.js) when it is on the page; otherwise the page's own panel.
     const askDrawer = () => (isRun ? (window.PinokioAgentDock || window.PinokioAskAiDrawer || null) : null);
 
@@ -698,9 +707,17 @@
         // Attached files go into the app's own temp folder first (see
         // agent-bar-attach.js); the end of the prompt tells the agent where they are.
         const attached = await shared.attachments.paths(appId);
-        const text = attached.length
+        let text = attached.length
           ? `${prompt}${prompt ? '\n\n' : ''}Attached files:\n${attached.map((file) => `- ${file}`).join('\n')}`
           : prompt;
+        // Pinokio adds where this app's skill is and where to save output
+        // (server/lib/brain.js). If that fails the Ask still goes out without it.
+        const brain = !appId || !text ? null : await fetch('/brain/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ app: appId, prompt, tool: tool.value }),
+        }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+        if (brain && typeof brain.append === 'string') text += `\n\n${brain.append}`;
         if (drawer) {
           // its own session, so a session that is already running is left alone
           const opened = drawer.openWithAgent({

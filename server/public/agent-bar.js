@@ -3,8 +3,9 @@
 // On every page that has the top navbar except app pages. Four items:
 //   Ask, Create app, Create plugin, Download.
 // It is an additional entry point. The universal launcher dialog and everything
-// that opens it are untouched, and the bar sends exactly what the dialog sends:
-//   Ask            POST /launcher/prepare     { type: 'ask', name: '', prompt, tool, uploadToken }
+// that opens it are untouched, and apart from Ask the bar sends exactly what the
+// dialog sends:
+//   Ask            POST /brain/ask            { prompt, tool, uploadToken }
 //   Create plugin  POST /launcher/prepare     { type: 'create_plugin', name, prompt, tool, uploadToken }
 //   Create app     POST /launcher/create-app  { name, prompt, tool, uploadToken }
 //   Download       POST /launcher/download/prepare { intent, ref, name }
@@ -1105,9 +1106,8 @@
       if (!tool) return;
       setBusy(true);
       try {
-        const { response, payload } = await postJson('/launcher/prepare', {
-          type: 'ask',
-          name: '',
+        // an Ask from this bar runs in the one shared brain folder (server/lib/brain.js)
+        const { response, payload } = await postJson('/brain/ask', {
           prompt: input.value.trim(),
           tool: tool.value,
           uploadToken: await api.attachments.token(),
