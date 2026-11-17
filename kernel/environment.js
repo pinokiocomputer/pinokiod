@@ -3,6 +3,7 @@ const portfinder = require('portfinder-cp')
 const fs = require('fs')
 const Util = require('./util')
 const ManagedSkills = require('./managed_skills')
+const AgentInstructions = require('./agent_instructions')
 const { pipConfigDisabledPath } = require('./pip_env')
 const TEMP_ENV_KEYS = ["TMP", "TEMP", "TMPDIR", "PIP_TMPDIR"]
 const CACHE_ENV_KEYS = ["UV_CACHE_DIR", "PIP_CACHE_DIR"]
@@ -803,45 +804,6 @@ const init = async (options, kernel) => {
   }
   const homeRoot = path.resolve(kernel.homedir)
   const isHomeRoot = path.resolve(root) === homeRoot
-  const writeFileIfChanged = async (targetPath, content) => {
-    let shouldWrite = true
-    try {
-      const existingContent = await fs.promises.readFile(targetPath, "utf8")
-      shouldWrite = existingContent !== content
-    } catch (error) {
-      if (!(error && error.code === "ENOENT")) {
-        throw error
-      }
-    }
-
-    if (shouldWrite) {
-      await fs.promises.writeFile(targetPath, content, "utf8")
-    }
-  }
-  const backupFileIfChanged = async (targetPath, desiredContent) => {
-    let existingContent
-    try {
-      existingContent = await fs.promises.readFile(targetPath, "utf8")
-    } catch (error) {
-      if (error && error.code === "ENOENT") {
-        return
-      }
-      throw error
-    }
-    if (existingContent === desiredContent) {
-      return
-    }
-    const backupPath = `${targetPath}.pinokio.backup`
-    try {
-      await fs.promises.access(backupPath, fs.constants.F_OK)
-      return
-    } catch (error) {
-      if (!(error && error.code === "ENOENT")) {
-        throw error
-      }
-    }
-    await fs.promises.copyFile(targetPath, backupPath)
-  }
   let current = path.resolve(root, "ENVIRONMENT")
   let exists = await kernel.exists(current)
   if (exists) {
@@ -875,67 +837,13 @@ const init = async (options, kernel) => {
     }
   }
 
-  const agentTemplatePath = kernel.path("prototype/system/AGENTS.md")
-  const agentTemplateExists = await kernel.exists(agentTemplatePath)
-  if (agentTemplateExists) {
-    const agentFiles = [
-      "AGENTS.md",
-      "CLAUDE.md",
-      "GEMINI.md",
-      "QWEN.md",
-      ".windsurfrules",
-      ".cursorrules",
-      ".clinerules"
-    ]
-    const structure_path = kernel.path("prototype/system/structure/clone")
-    const structure_content = await fs.promises.readFile(structure_path, "utf-8")
-    const proto_path = kernel.path("prototype")
-    const home_path = kernel.homedir
-    const rendered_recipe = await kernel.renderFile(agentTemplatePath, {
-      structure: structure_content,
-      examples: kernel.path("prototype/system/examples"),
-      browser_logs: kernel.path("logs/browser.log"),
-      PINOKIO_DOCUMENTATION: kernel.path("prototype/PINOKIO.md"),
-      PTERM_DOCUMENTATION: kernel.path("prototype/PTERM.md"),
-      app_root: root,
-      proto_path,
-      home_path,
-    })
+  const rendered_recipe = await AgentInstructions.render(kernel, root)
+  if (rendered_recipe) {
     if (isHomeRoot) {
-      const soulPath = path.resolve(root, "SOUL.md")
-      let soulExists = await kernel.exists(soulPath)
-      if (!soulExists) {
-        for (const filename of agentFiles) {
-          const destination = path.resolve(root, filename)
-          await backupFileIfChanged(destination, rendered_recipe)
-        }
-        await fs.promises.writeFile(soulPath, "", "utf8")
-        soulExists = true
-      }
-      let renderedOutput = rendered_recipe
-      if (soulExists) {
-        const soulContent = await fs.promises.readFile(soulPath, "utf8")
-        const soulBody = soulContent.trim()
-        if (soulBody.length > 0) {
-          const soulWrapper = [
-            "## User Soul",
-            "",
-            "The following instructions come from `SOUL.md`.",
-            "",
-            "If this section conflicts with the general Pinokio defaults earlier in this document, follow this section.",
-            "",
-            "If there is no conflict, follow both.",
-          ].join("\n")
-          const separator = rendered_recipe.endsWith("\n") ? "\n" : "\n\n"
-          renderedOutput = `${rendered_recipe}${separator}${soulWrapper}\n\n${soulBody}\n`
-        }
-      }
-      for (const filename of agentFiles) {
-        const destination = path.resolve(root, filename)
-        await writeFileIfChanged(destination, renderedOutput)
-      }
+      // not kept at the top of the home folder: spec/requirements/instruction-sync.md
+      await AgentInstructions.removeOwn(root, rendered_recipe)
     } else {
-      for (const filename of agentFiles) {
+      for (const filename of AgentInstructions.FILES) {
         const destination = path.resolve(root, filename)
         const destinationExists = await kernel.exists(destination)
         if (!destinationExists) {

@@ -13,7 +13,10 @@ async function withTempHome(fn) {
   await fs.mkdir(homedir, { recursive: true })
   await fs.mkdir(userhome, { recursive: true })
   try {
-    await fs.writeFile(path.resolve(homedir, "AGENTS.md"), "# Home instructions\n\nUse Pinokio carefully.\n")
+    // the launcher guide's template, which the gepeto skill is made from
+    await fs.mkdir(path.resolve(homedir, "prototype/system/structure"), { recursive: true })
+    await fs.writeFile(path.resolve(homedir, "prototype/system/AGENTS.md"), "# Home instructions\n\nUse Pinokio carefully.\n")
+    await fs.writeFile(path.resolve(homedir, "prototype/system/structure/clone"), "")
     await fn({
       root,
       homedir,
@@ -21,6 +24,8 @@ async function withTempHome(fn) {
       kernel: {
         homedir,
         path: (...parts) => path.resolve(homedir, ...parts),
+        exists: (target) => fs.access(target).then(() => true, () => false),
+        renderFile: (target) => fs.readFile(target, "utf8"),
         exec: async () => {}
       },
       publishRoots: ManagedSkills.publishRoots(userhome)

@@ -123,6 +123,7 @@ const createBrain = ({ kernel, copyUploads, pluginHref }) => {
         "",
         "Keep that file right:",
         "- When the user says which app to use for a kind of task, or names an app in a request (\"use X to do Y\"), write one line: the kind of task in a few words, then the app's `app_id` in backticks. Example: ``- speak text aloud: `Qwen3-TTS-MLX` ``",
+        "- When no line fits and you had to choose between several apps that could do it, finish the request first. Then ask the user once, in one line, whether to use that app for this kind of task from now on. Write the line only if they say yes.",
         "- Keep one line per kind of task. If there is already one, replace it.",
         "- When the user says to stop using an app for a kind of task, or the app is no longer installed, remove the line.",
         "- Tell the user in one line what you saved or removed."

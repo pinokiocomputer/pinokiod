@@ -1,6 +1,7 @@
 const fs = require("fs")
 const os = require("os")
 const path = require("path")
+const AgentInstructions = require("./agent_instructions")
 
 const INDEX_FILENAME = "index.json"
 const INDEX_VERSION = 1
@@ -306,7 +307,7 @@ const composeBuiltinSkillContent = async (kernel, id) => {
     return readSkillContent(path.resolve(__dirname, "../prototype/system/SKILL_PINOKIO.md"))
   }
   if (id === "gepeto") {
-    const agentsContent = await readSkillContent(path.resolve(kernel.homedir, "AGENTS.md"))
+    const agentsContent = await AgentInstructions.render(kernel, kernel.homedir).catch(() => "")
     if (!agentsContent.trim()) {
       return ""
     }
