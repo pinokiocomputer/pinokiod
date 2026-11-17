@@ -229,8 +229,12 @@ class Socket {
         if (req.response) {
           this.parent.kernel.api.respond(req)
         } else {
-          // link git every time before processing
-          await this.parent.kernel.api.init()
+          // link git every time before processing a request to run something.
+          // A key, text or resize sent to a running shell does not use it, and
+          // waiting for it here let two keys typed close together swap places.
+          if (req.uri || req.method) {
+            await this.parent.kernel.api.init()
+          }
           // look for repos that match
           if (req.uri) {
             if (req.mode === "open") {
