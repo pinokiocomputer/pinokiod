@@ -502,6 +502,8 @@ class Shells {
     if (!isParentRequestActive()) {
       return ""
     }
+    // starting takes a moment: the shell asks again before it launches anything
+    sh.ownerActive = isParentRequestActive
 
     let response = await sh.start(params, async (stream, type) => {
       /*

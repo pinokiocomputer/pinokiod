@@ -536,6 +536,9 @@ class Shell {
     // 2. env
     // default env
     await this.init_env(params)
+    if (this.ownerStopped()) {
+      return ""
+    }
 
 
     this.ondata({ raw: `\r\n████\r\n██ Starting Shell ${this.id}\r\n` })
@@ -1507,6 +1510,11 @@ class Shell {
 //    })
     return params
   }
+  // The run this shell was started for was stopped while the shell was still
+  // starting: nothing is launched for it.
+  ownerStopped() {
+    return typeof this.ownerActive === "function" && !this.ownerActive()
+  }
   async exec(params) {
     this.parser = new ShellParser()
     this.emitEnvArgsPreview(params)
@@ -1521,6 +1529,10 @@ class Shell {
     this.commandEchoPreview = preparedCommand.preview || null
     this.commandEchoPreviewed = false
     this.quietCmdExecution = !!preparedCommand.quietCmd
+    if (!this.ptyProcess && this.ownerStopped()) {
+      this.kernel.shell.rm(this.id)
+      return ""
+    }
     let res = await new Promise((resolve, reject) => {
       this.resolve = resolve
       this.reject = reject
