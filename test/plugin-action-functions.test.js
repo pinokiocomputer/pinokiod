@@ -382,3 +382,47 @@ test("step clears resolved function actions when an RPC throws", async () => {
     assert.equal(api.running_paths[request.id], request.path)
   })
 })
+
+// ---- errors of a run reach whoever watches that run ----------------------------
+
+test("a step that throws outside its own handling is reported as an error of that run", async () => {
+  await withStepApi(async ({ api, appDir }) => {
+    const packets = []
+    api.listen("test", (packet) => packets.push(packet))
+    api.logSessions = null
+    const script = path.join(appDir, "start.js")
+    api.running.thrower = true
+    api.step = async () => { throw new Error("cannot resolve this step") }
+    api.queue({ id: "thrower", uri: script, path: script, action: "run" }, { method: "test.unknown" }, {}, 0, 1, appDir, {})
+    for (let tries = 0; tries < 100 && packets.length === 0; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    assert.equal(packets.length, 1)
+    assert.equal(packets[0].id, "thrower")
+    assert.equal(packets[0].type, "error")
+    assert.match(packets[0].data, /cannot resolve this step/)
+  })
+})
+
+test("a step that names a method Pinokio does not have is reported under the run's own id", async () => {
+  await withStepApi(async ({ api, appDir }) => {
+    const packets = []
+    api.listen("test", (packet) => packets.push(packet))
+    // each step is rendered into a copy, as the real template does
+    api.kernel.template.render = (value) => (value && typeof value === "object" && !Array.isArray(value) ? { ...value } : value)
+    const script = path.join(appDir, "plugin", "pinokio.js")
+    const request = { id: `${script}?cwd=/somewhere`, path: script }
+    const steps = [{ method: "test.nothing" }]
+    api.running[request.id] = true
+    api.resolved_actions[request.id] = { actionKey: "run", steps }
+    api.resolveScript = async () => ({ cwd: appDir, script: { run: steps } })
+    api.resolveMethod = async () => ({})
+
+    await api.step(request, steps[0], {}, 0, 1, {})
+
+    const errors = packets.filter((packet) => packet.type === "error")
+    assert.equal(errors.length, 1)
+    assert.equal(errors[0].id, request.id, "not under the bare script path, which nobody watching this run listens to")
+    assert.match(errors[0].data, /RPC endpoint doesn't exist/)
+  })
+})

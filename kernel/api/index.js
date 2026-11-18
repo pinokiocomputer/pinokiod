@@ -1244,7 +1244,7 @@ class Api {
       // 8. the endpoint must exist
       if (!resolved.method) {
         this.ondata({
-          id: request.path,
+          id: request.id || request.path,
           type: "error",
           data: "RPC endpoint doesn't exist: " + JSON.stringify(rpc),
           rpc,
@@ -1726,7 +1726,11 @@ class Api {
         if (this.logSessions) {
           await this.logSessions.finishRun(request, { internal_completion: true })
         }
-        ondata({ raw: e.toString() })
+        this.ondata({
+          id: request.id || request.path,
+          type: "error",
+          data: e && e.stack ? e.stack : String(e)
+        })
       }
     }, concurrency)
   }
