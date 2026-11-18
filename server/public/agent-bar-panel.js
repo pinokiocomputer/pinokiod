@@ -20,7 +20,7 @@
 //   page to page, each window where and how big you left it.
 // - The window's header is the same for every kind of session:
 //     [Open app | Open plugin | Open folder]  [Stop]  [more]  |  [minimise] [dock to the side / float] [close]
-//     more: Refresh, Open in a new tab, Terminal appearance, Sync terminal size
+//     more: Refresh, Open in a new tab, Terminal appearance
 //   Minimise keeps the tab. Close removes the tab; the session keeps running and
 //   stays in the bar's list. Stop ends it (asked twice), the way the session's
 //   own page does.
@@ -540,7 +540,7 @@
     text.append(part.title, part.sub);
     // One header for every kind of session.
     //   [Open app | Open plugin | Open folder]  [Stop]  [more]  |  [minimise] [dock to the side / float] [close]
-    //   more: Refresh, Open in a new tab, the terminal's two buttons
+    //   more: Refresh, Open in a new tab, Terminal appearance
     const goWhere = () => {
       const place = win.session && where(win.session);
       if (place) place.run();
@@ -572,9 +572,9 @@
       const url = session && (session.tabUrl || session.fullUrl || session.url);
       if (url) whenRunning(session, () => window.open(url, '_blank', 'noopener'));
     });
-    // the session page's own two terminal buttons, pressed from here (see embed below)
+    // the session page's own appearance button, pressed from here (see embed below). Its
+    // "sync size" button has no row: Refresh reloads the page, which sends the size too.
     part.termLook = moreRow('Terminal appearance', 'fa-solid fa-sliders', () => pressInPage(win, '.terminal-config-button'));
-    part.termSync = moreRow('Sync terminal size', 'fa-solid fa-ruler-combined', () => pressInPage(win, '.terminal-resize-button'));
     // always in the header, between the window's other two controls, where a window's
     // maximise / restore button usually is
     part.wide = iconButton('Dock to the side', 'fa-solid fa-table-columns', () => toggleDocked(win));
@@ -942,7 +942,7 @@
   // The page (terminal.ejs, shell.ejs) has a row of its own above the terminal:
   // Run/Stop, Save task, a status line and two terminal buttons. Inside the window
   // the header already has Stop, so that row is folded away and the terminal fills
-  // the window. The two terminal buttons are pressed from the more menu, and their
+  // the window. The appearance button is pressed from the more menu, and its
   // "Terminal appearance" menu opens at the top right of the page as it always did.
   // The page itself is not changed: this is styling added to its document while
   // it is shown here. Its full page ("Open in a new tab") looks as before.
@@ -1164,7 +1164,6 @@
     if (open) {
       const doc = embed(win);
       part.termLook.hidden = !(doc && doc.querySelector('.terminal-config-button'));
-      part.termSync.hidden = !(doc && doc.querySelector('.terminal-resize-button'));
     }
     part.moreMenu.hidden = !open;
     part.more.classList.toggle('is-open', Boolean(open));
