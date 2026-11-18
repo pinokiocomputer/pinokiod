@@ -737,8 +737,17 @@ class Kernel {
     // 9. announce self to the peer network
     this.peer.announce()
   }
+  // Where a shell's log is kept under logs/shell/<type>: the path of its group
+  // from the home. What comes with Pinokio, such as a built-in plugin, is
+  // outside the home: it is kept under `system`, by its path from there.
+  shellLogPath(group) {
+    const fromHome = path.relative(this.homedir, group)
+    const fromSystem = path.relative(this.systemPath(), group)
+    const own = path.isAbsolute(group) && fromHome.startsWith("..") && !fromSystem.startsWith("..") && !path.isAbsolute(fromSystem)
+    return own ? path.join("system", fromSystem) : fromHome
+  }
   async clearLog(group) {
-    let relativePath = path.relative(this.homedir, group)
+    let relativePath = this.shellLogPath(group)
     for(let type of ["info", "buf", "cleaned"]) {
       let logPath = path.resolve(this.homedir, "logs", "shell", type, relativePath)
       let logFolder = path.dirname(logPath)
@@ -814,7 +823,7 @@ class Kernel {
     if (group) {
 
       // 1. prepare data
-      let relativePath = path.relative(this.homedir, group)
+      let relativePath = this.shellLogPath(group)
 
       if (!path.isAbsolute(relativePath)) {
         for(let type of ["cleaned"]) {
