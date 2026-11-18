@@ -34,7 +34,8 @@ test("Grok Build exposes a minimal npx-backed terminal plugin", () => {
   }
 
   assert.match(grok.run[0].when, /win32/)
-  assert.match(grok.run[0].params.shell, /bash\.exe/)
+  // by name: Pinokio resolves it to its own Bash on Windows
+  assert.equal(grok.run[0].params.shell, "bash")
   assert.equal(grok.run[0].params.conda.skip, true)
   assert.equal(Object.prototype.hasOwnProperty.call(grok.run[1].params, "shell"), false)
 })
