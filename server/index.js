@@ -17061,10 +17061,10 @@ class Server {
         const stored = [];
         for (const file of files) {
           if (!file || !file.buffer) continue;
-          const filename = path.basename(file.originalname || "file");
-          const target = path.resolve(baseDir, filename);
+          // never onto a file of this upload: two names can be the same, or differ only in capital letters
+          const target = await resolveLauncherUploadCopyTarget(baseDir, file.originalname);
           await fs.promises.writeFile(target, file.buffer);
-          stored.push({ name: filename, size: file.size });
+          stored.push({ name: path.basename(target), size: file.size });
         }
         if (!stored.length) {
           return res.status(400).json({ error: "No valid files provided" });
