@@ -24,10 +24,13 @@ test("OpenCode installed status follows executable availability", async () => {
   assert.deepEqual(lookups, ["opencode", "opencode"])
 })
 
-test("OpenCode Auto shares the managed lifecycle and launches in auto mode", () => {
-  for (const action of ["install", "uninstall", "update", "installed"]) {
-    assert.equal(opencodeAuto[action], opencode[action])
+test("OpenCode Auto has the same managed lifecycle and launches in auto mode", async () => {
+  // each plugin's file stands on its own, so the two are compared by what they say
+  for (const action of ["install", "uninstall", "update"]) {
+    assert.deepEqual(opencodeAuto[action], opencode[action])
   }
+  assert.equal(await opencodeAuto.installed({ which: () => null }, {}), false)
+  assert.equal(await opencodeAuto.installed({ which: () => "/pinokio/bin/npm/bin/opencode" }, {}), true)
 
   assert.equal(opencodeAuto.run.length, opencode.run.length)
   for (let index = 0; index < opencodeAuto.run.length; index += 1) {
@@ -40,6 +43,6 @@ test("OpenCode Auto shares the managed lifecycle and launches in auto mode", () 
     assert.equal(autoStep.params.path, normalStep.params.path)
     assert.equal(autoStep.params.input, normalStep.params.input)
     assert.equal(autoStep.params.shell, normalStep.params.shell)
-    assert.equal(autoStep.params.message, "opencode --auto")
+    assert.deepEqual(autoStep.params.message, { ...normalStep.params.message, auto: true })
   }
 })

@@ -3,6 +3,7 @@ const fsp = require("node:fs/promises")
 const os = require("node:os")
 const path = require("node:path")
 const test = require("node:test")
+const Template = require("jimini")
 
 const antigravityCli = require("../system/plugin/antigravity-cli/pinokio")
 const antigravityCliAuto = require("../system/plugin/antigravity-cli-auto/pinokio")
@@ -13,16 +14,49 @@ function createKernel(root, platform = "darwin") {
   return {
     platform,
     path: (...parts) => path.join(root, ...parts),
+    exists: (...parts) => fsp.access(path.join(root, ...parts)).then(() => true, () => false),
   }
 }
 
 test("Antigravity CLI plugins expose managed lifecycle actions", () => {
-  for (const plugin of [antigravityCli, antigravityCliAuto]) {
-    assert.equal(typeof plugin.install, "function")
-    assert.equal(typeof plugin.update, "function")
-    assert.equal(typeof plugin.uninstall, "function")
-    assert.equal(typeof plugin.installed, "function")
-    assert.equal(typeof plugin.run, "function")
+  assert.equal(typeof antigravityCli.install, "function")
+  assert.equal(typeof antigravityCli.update, "function")
+  assert.equal(typeof antigravityCli.uninstall, "function")
+  assert.equal(typeof antigravityCli.installed, "function")
+  assert.equal(typeof antigravityCli.run, "function")
+
+  assert.equal(typeof antigravityCliAuto.installed, "function")
+  for (const action of ["install", "update", "uninstall", "run"]) {
+    assert.ok(Array.isArray(antigravityCliAuto[action]) && antigravityCliAuto[action].length > 0)
+  }
+})
+
+test("Antigravity CLI Auto uses the official installers and manages only its own files", async () => {
+  const root = path.join(os.tmpdir(), "pinokio-antigravity-O'Brien")
+  const template = new Template()
+  await template.init({})
+  const runtime = path.join(root, "plugin", "antigravity-cli-auto", "runtime")
+  for (const platform of ["darwin", "linux", "win32"]) {
+    const context = { platform, kernel: createKernel(root, platform) }
+    const windows = platform === "win32"
+    const executable = path.join(runtime, windows ? "agy.exe" : "agy")
+    const install = antigravityCliAuto.install.filter((step) => template.render(step.when, context))
+    assert.equal(install.length, 1)
+    assert.equal(install[0].method, "shell.run")
+    const params = template.render(install[0].params, context)
+    const installer = params.message._.at(-1)
+    assert.equal(params.path, runtime)
+    assert.deepEqual(params.env, windows ? { LOCALAPPDATA: runtime } : { HOME: runtime, ZDOTDIR: runtime })
+    if (windows) {
+      assert.ok(installer.includes("https://antigravity.google/cli/install.ps1"))
+      assert.ok(installer.includes("'--skip-path' '--skip-aliases'"))
+    } else {
+      assert.ok(installer.includes('https://antigravity.google/cli/install.sh | bash -s -- --dir "$PWD"'))
+    }
+    assert.deepEqual(template.render(antigravityCliAuto.update[0].params.message, context), { _: [executable, "update"] })
+    assert.deepEqual(template.render(antigravityCliAuto.uninstall, context), [
+      { method: "fs.rm", params: { path: runtime } },
+    ])
   }
 })
 
@@ -130,18 +164,29 @@ test("Antigravity CLI Auto adds the current permission-skip flag", async () => {
   const root = await fsp.mkdtemp(path.join(os.tmpdir(), "pinokio-antigravity-auto-"))
   try {
     const kernel = createKernel(root)
-    const bin = antigravityCommon.binaryPath(kernel, "darwin")
-    await fsp.mkdir(path.dirname(bin), { recursive: true })
-    await fsp.writeFile(bin, "")
+    const shared = antigravityCommon.binaryPath(kernel, "darwin")
+    await fsp.mkdir(path.dirname(shared), { recursive: true })
+    await fsp.writeFile(shared, "")
+    assert.equal(await antigravityCliAuto.installed(kernel), false)
+    const runtime = path.join(root, "plugin", "antigravity-cli-auto", "runtime")
+    await fsp.mkdir(runtime, { recursive: true })
+    await fsp.writeFile(path.join(runtime, "agy"), "")
+    assert.equal(await antigravityCliAuto.installed(kernel), true)
 
-    const steps = antigravityCliAuto.run(kernel, {}, {
-      args: { cwd: "/tmp/workspace" },
-      input: {},
-    })
-
-    assert.deepEqual(steps[0].params.message, {
-      _: [bin, "--dangerously-skip-permissions"]
-    })
+    const template = new Template()
+    await template.init({})
+    const [step] = antigravityCliAuto.run
+    assert.equal(step.method, "shell.run")
+    for (const platform of ["darwin", "win32"]) {
+      const context = { platform, kernel, args: {}, input: { prompt: "build this" } }
+      const params = template.render(step.params, context)
+      assert.deepEqual(params.message, {
+        _: [path.join(runtime, platform === "win32" ? "agy.exe" : "agy"), "--dangerously-skip-permissions"],
+        "prompt-interactive": "build this",
+      })
+      assert.equal(params.path, path.join(root, "home"))
+      assert.equal(params.input, true)
+    }
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
   }
