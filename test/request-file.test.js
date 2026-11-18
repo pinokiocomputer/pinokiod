@@ -1,6 +1,5 @@
 "use strict"
 
-// spec/requirements/request-files.md
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const fs = require("fs")

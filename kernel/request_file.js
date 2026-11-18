@@ -2,7 +2,7 @@
 
 // How the text of a request reaches an agent: the request is in a file inside
 // the folder the agent starts in, and the plugin is started with one line that
-// points to the file. spec/requirements/request-files.md
+// points to the file.
 
 const fs = require("fs")
 const path = require("path")

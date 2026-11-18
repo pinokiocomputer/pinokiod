@@ -1,5 +1,5 @@
-// The agent bar's compose view (server/public/agent-bar-compose.js): what
-// spec/requirements/agent-bar-compose.md says about when it opens and closes,
+// The agent bar's compose view (server/public/agent-bar-compose.js): when it
+// opens and closes,
 // which shape it takes, what the keys do, and that the text area is never moved.
 //
 // The real agent-bar.js and agent-bar-compose.js run here in a page that has

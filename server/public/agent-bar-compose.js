@@ -1,5 +1,4 @@
-// Agent bar: the compose view. What it must do is written in
-// spec/requirements/agent-bar-compose.md.
+// Agent bar: the compose view.
 //
 // When you go to type in the bar, its field grows into a larger box with the
 // Pinokio face in it. Both bars get it: the one with Ask, Create app, Create

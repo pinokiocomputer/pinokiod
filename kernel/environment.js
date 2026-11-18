@@ -840,7 +840,7 @@ const init = async (options, kernel) => {
   const rendered_recipe = await AgentInstructions.render(kernel, root)
   if (rendered_recipe) {
     if (isHomeRoot) {
-      // not kept at the top of the home folder: spec/requirements/instruction-sync.md
+      // not kept at the top of the home folder (kernel/agent_instructions.js says why)
       await AgentInstructions.removeOwn(root, rendered_recipe)
     } else {
       for (const filename of AgentInstructions.FILES) {

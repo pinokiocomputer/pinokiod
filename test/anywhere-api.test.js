@@ -5,7 +5,7 @@ const Server = require('../server/index.js')
 const Anywhere = require('../kernel/anywhere')
 const { buildServeConfig, describeServeConfig } = require('../kernel/anywhere/serve')
 
-// The Anywhere API (spec/requirements/pinokio-anywhere-api.md) with its
+// The Anywhere API with its
 // collaborators stubbed: status, the installed catalog and launch.
 
 const readyAnywhere = () => {

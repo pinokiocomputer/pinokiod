@@ -7,8 +7,6 @@ const git = require("isomorphic-git")
 
 const Brain = require("../server/lib/brain")
 
-// spec/requirements/brain.md
-
 const author = { name: "t", email: "t@t" }
 const newHome = (options = {}) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "pinokio-brain-"))
@@ -48,7 +46,7 @@ const ask = (brain, body = {}) => new Promise((resolve) => {
   brain.handleAsk({ body: { prompt: "p", tool: "claude", ...body } }, res)
 })
 const query = (answer) => new URL(answer.url, "http://x").searchParams
-// spec/requirements/request-files.md: the agent gets this line, the request is in the file
+// the agent gets this line, the request is in the file
 const requestPath = (id) => `.pinokio-temp/requests/${id}.md`
 const requestLine = (id) => `My message is in ${requestPath(id)}. Read it and respond as if I had typed it here.`
 const requestIn = (dir, id) => fs.readFileSync(path.join(dir, ".pinokio-temp", "requests", `${id}.md`), "utf8")

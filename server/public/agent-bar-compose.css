@@ -1,5 +1,4 @@
-/* Agent bar: the compose view (see agent-bar-compose.js and
-   spec/requirements/agent-bar-compose.md).
+/* Agent bar: the compose view (see agent-bar-compose.js).
 
    The bar's field grows into a larger box when you go to type in it. Nothing in
    agent-bar.css is changed: every rule here applies only once the script has put

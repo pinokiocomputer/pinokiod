@@ -6,8 +6,6 @@ const test = require("node:test")
 
 const AgentInstructions = require("../kernel/agent_instructions")
 
-// spec/requirements/instruction-sync.md, section 3
-
 const guide = "# Development Guide for Pinokio Projects\n\nthe guide for <%= app_root %>\n"
 const newHome = () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "pinokio-guide-"))

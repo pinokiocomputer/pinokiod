@@ -6,7 +6,6 @@ const path = require("path")
 // and it is the `gepeto` managed skill. It is not kept at the top of the home
 // folder, because that folder is above every folder an agent starts in, so an
 // agent that also reads the folders above its own would load it twice.
-// spec/requirements/instruction-sync.md
 
 const FILES = [
   "AGENTS.md",

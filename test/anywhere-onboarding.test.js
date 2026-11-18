@@ -5,8 +5,7 @@ const test = require('node:test')
 const ejs = require('ejs')
 const { JSDOM, VirtualConsole } = require('jsdom')
 
-// The Remote page's onboarding states (spec/requirements/pinokio-anywhere.md,
-// Interface > Onboarding): what the ready state shows before and after a
+// The Remote page's onboarding states: what the ready state shows before and after a
 // device joins, the key-expiry warning, and the approval that opens on its own.
 const filename = path.resolve(__dirname, '../server/views/anywhere.ejs')
 const template = fs.readFileSync(filename, 'utf8')

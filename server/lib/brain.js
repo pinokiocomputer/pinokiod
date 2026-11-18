@@ -206,7 +206,7 @@ const createBrain = ({ kernel, copyUploads, pluginHref }) => {
       }
     }
     // The agent is started with one line that points to the request, which is
-    // in a file in this folder (spec/requirements/request-files.md).
+    // in a file in this folder.
     let requestLine = ""
     if (request.length > 0) {
       request.push(`Output folder: me/files/${id}/`)
@@ -232,7 +232,7 @@ const createBrain = ({ kernel, copyUploads, pluginHref }) => {
 
   // An Ask from an app's page. The agent runs in the app's folder, which the
   // page starts itself; this writes the request into that folder and hands back
-  // the line the page starts the agent with (spec/requirements/request-files.md).
+  // the line the page starts the agent with.
   const prepareForApp = async ({ app, prompt, tool, files }) => {
     const appDir = /^[^/\\:]+$/.test(app) && app !== "." && app !== ".." ? kernel.path("api", app) : ""
     const appStat = appDir ? await fs.promises.stat(appDir).catch(() => null) : null

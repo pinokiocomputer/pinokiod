@@ -1232,7 +1232,7 @@
     if (!session) return false;
     const address = `${url.pathname}${url.search}`;
     // What the session is listed by is the user's words (`said`), not the line
-    // the agent is started with (spec/requirements/request-files.md).
+    // the agent is started with.
     const said = typeof settings.said === 'string' ? settings.said.trim() : prompt;
     if (said) {
       asked[session.key] = said;

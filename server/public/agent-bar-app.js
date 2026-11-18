@@ -715,8 +715,8 @@
         // Pinokio writes the request into a file in the app's folder: the words,
         // where the attached files are, where this app's skill is and where to
         // save output (server/lib/brain.js). The agent is started with the one
-        // line that points to that file, never with the request itself
-        // (spec/requirements/request-files.md). Nothing is sent if that fails.
+        // line that points to that file, never with the request itself.
+        // Nothing is sent if that fails.
         let text = '';
         if (prompt || attached.length) {
           if (!appId) throw new Error('This page does not know which app it is on.');

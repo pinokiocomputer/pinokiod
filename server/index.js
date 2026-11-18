@@ -1035,7 +1035,7 @@ class Server {
     } catch (_) { }
     return null
   }
-  // the installed catalog for the phone dashboard (spec/requirements/pinokio-anywhere-api.md)
+  // the installed catalog for the phone dashboard
   async composeAnywhereApps() {
     const entries = await this.kernel.api.listApps()
     return { apps: entries.map((entry) => ({ id: entry.id, name: entry.title || entry.name || entry.id, icon: entry.icon })) }
@@ -9608,7 +9608,7 @@ class Server {
       params.set("chrome", "full")
       if (prompt) {
         // Create plugin: the words are in SPEC.md, and the agent is started with
-        // the line that points to it (spec/requirements/request-files.md).
+        // the line that points to it.
         const requestLine = normalizedType === "create_plugin" ? await RequestFile.forSpec(targetPath, prompt) : null
         params.set("prompt", requestLine || prompt)
       }
