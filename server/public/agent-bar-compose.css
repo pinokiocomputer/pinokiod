@@ -55,6 +55,18 @@ html .agent-bar.agent-compose .agent-compose__face {
 .agent-compose__agent-name {
   display: none;
 }
+/* What the face says. A long one (an app's long name) wraps, centred, and
+   keeps clear of the screen's edges. */
+.agent-compose__greet {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 24px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .agent-compose__slot {
   display: inline-flex;
 }
@@ -424,8 +436,6 @@ html .agent-bar.agent-compose[data-compose="centre"] .agent-compose__bg {
 }
 .agent-bar[data-compose="centre"] .agent-compose__greet {
   display: block;
-  font-size: 17px;
-  font-weight: 600;
 }
 html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__input {
   min-height: 82px;
@@ -472,7 +482,10 @@ html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__field {
   padding: env(safe-area-inset-top) 12px calc(10px + env(safe-area-inset-bottom));
 }
 html .agent-bar.agent-compose[data-compose="screen"] .agent-compose__bg {
-  inset: 0;
+  /* Down past the bottom of the view. A phone's browser draws its own floating
+     bars (the address pill, the keyboard's bar) over the page below what it
+     reports as visible, and the page behind showed through there. */
+  inset: 0 0 -100vh 0;
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -518,8 +531,6 @@ html .agent-bar.agent-compose[data-compose="screen"] .agent-compose__bg {
 /* the greeting belongs to the face: under it, and gone once you type */
 .agent-bar[data-compose="screen"][data-compose-typing="false"][data-compose-roomy="true"] .agent-compose__greet {
   display: block;
-  font-size: 17px;
-  font-weight: 600;
 }
 .agent-bar[data-compose="screen"] .agent-compose__slot--hero .agent-compose__face {
   width: 84px;

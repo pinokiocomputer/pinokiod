@@ -36,9 +36,10 @@
   const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
   const MAX_LINES = 8;
   const LISTEN_MS = 1200;
-  // phone: the big face and one line of greeting, and the first line of text
-  // that stays clear of them
-  const HERO_HEIGHT = 84 + 14 + 24;
+  // phone: the big face and the gap under it (the greeting is measured), and
+  // the first line of text that stays clear of them
+  const HERO_FACE = 84 + 14;
+  const GREETING_LINE = 24;
   const FIRST_LINE = 34;
   const GREETINGS = {
     ask: 'What should we do?',
@@ -287,10 +288,15 @@
         hero.style.top = '';
         return;
       }
+      // the greeting can run to two lines (an app's long name)
+      const shown = greet.style.display;
+      greet.style.display = 'block';
+      const heroHeight = HERO_FACE + (greet.offsetHeight || GREETING_LINE);
+      greet.style.display = shown;
       const row = top.getBoundingClientRect();
       const free = row.height - FIRST_LINE;
-      roomy = free >= HERO_HEIGHT + 24;
-      if (roomy) hero.style.top = `${Math.round(row.top - field.getBoundingClientRect().top + FIRST_LINE + (free - HERO_HEIGHT) / 2)}px`;
+      roomy = free >= heroHeight + 24;
+      if (roomy) hero.style.top = `${Math.round(row.top - field.getBoundingClientRect().top + FIRST_LINE + (free - heroHeight) / 2)}px`;
     }
 
     // A draft left in a mode other than Ask. A phone's bar at rest names the
@@ -307,10 +313,11 @@
     // The greeting is said once: under the large face with an empty text area,
     // or as the placeholder when the face is small. A link is an example of what
     // to paste, so Download keeps its own placeholder.
+    // On an app's page the greeting is the bar's own line, which names the app.
+    const greetingNow = () => (isApp ? restPlaceholder.replace(/…$/, '') : (GREETINGS[item()] || ''));
     function words() {
       const large = shape === 'centre' || (shape === 'screen' && roomy);
-      // On an app's page the greeting is the bar's own line, which names the app.
-      const greeting = isApp ? restPlaceholder.replace(/…$/, '') : (GREETINGS[item()] || '');
+      const greeting = greetingNow();
       greet.textContent = shape === 'centre' ? LINK_GREETING : greeting;
       if (isApp) input.placeholder = shape && large ? '' : restPlaceholder;
       else if (shape && !isDownload()) input.placeholder = large ? '' : greeting;
@@ -443,6 +450,8 @@
       if (shape === 'screen') syncViewport();
       placeControls();
       sizeInput();
+      // (its words first: how many lines they take decides where the face fits)
+      greet.textContent = shape === 'centre' ? LINK_GREETING : greetingNow();
       fitHero();
       root.dataset.composeTyping = String(isTyping());
       root.dataset.composeDraft = String(hasDraft());
