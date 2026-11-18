@@ -1,0 +1,665 @@
+/* Agent bar: the compose view (see agent-bar-compose.js and
+   spec/requirements/agent-bar-compose.md).
+
+   The bar's field grows into a larger box when you go to type in it. Nothing in
+   agent-bar.css is changed: every rule here applies only once the script has put
+   .agent-compose on the bar, and comes after agent-bar.css, whose rules for a
+   long text and for the folder row (data-multi, data-footer) it replaces.
+
+   data-compose on .agent-bar says which shape is open:
+     (none)   the bar at rest: one line
+     place    desktop: the box grows downward where the bar is
+     centre   desktop, opened by a pre-filled link: centred, page dimmed
+     screen   phones: the part of the screen above the keyboard
+   The script picks the shape, and says with data-compose-phone whether the bar
+   is in a phone layout: the home bar's starts at 768px, an app page's wider. */
+
+/* ---- always ---- */
+/* The box is drawn by an element of its own, so it can change size without
+   stretching what is in it. The field keeps its 1px edge, unseen. */
+html .agent-bar.agent-compose .agent-bar__field {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+html .agent-bar.agent-compose .agent-compose__bg {
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  box-sizing: border-box;
+  border: 1px solid var(--agent-bar-border);
+  border-radius: 15px;
+  background: var(--agent-bar-surface);
+  pointer-events: none;
+}
+html .agent-bar.agent-compose[data-engaged="true"] .agent-compose__bg {
+  border-color: var(--agent-bar-border-strong);
+}
+/* the page is never dimmed for a long text any more */
+html .agent-bar.agent-compose .agent-bar__inner::before {
+  content: none !important;
+}
+/* the parts that move are scaled from their top left corner */
+html .agent-bar.agent-compose .agent-bar__scope,
+html .agent-bar.agent-compose .agent-bar__agent,
+html .agent-bar.agent-compose .agent-bar__go,
+html .agent-bar.agent-compose .agent-bar__attach,
+html .agent-bar.agent-compose .agent-bar__running,
+html .agent-bar.agent-compose .agent-compose__face {
+  transform-origin: 0 0;
+}
+.agent-compose__toprow,
+.agent-compose__hero,
+.agent-compose__greet,
+.agent-compose__controls,
+.agent-compose__agent-name {
+  display: none;
+}
+.agent-compose__slot {
+  display: inline-flex;
+}
+.agent-compose__slot:empty {
+  display: none;
+}
+.agent-compose__dim {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(15, 23, 42, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+body.dark .agent-compose__dim {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+/* ---- the face ---- */
+/* The mode chip's own mark is replaced by the face, which shows the same filled
+   mark at rest and the outlined character once the view is open. */
+html .agent-bar.agent-compose .agent-bar__mark {
+  display: none;
+}
+.agent-compose__face {
+  position: relative;
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.agent-compose__face svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transition: opacity 220ms ease;
+}
+.agent-compose__nose {
+  fill: var(--agent-bar-surface);
+}
+.agent-compose__face .agent-compose__line {
+  opacity: 0;
+}
+.agent-bar[data-compose] .agent-compose__face .agent-compose__line {
+  opacity: 1;
+}
+.agent-bar[data-compose] .agent-compose__face .agent-compose__mark {
+  opacity: 0;
+}
+.agent-compose__eye,
+.agent-compose__mouth {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 160ms ease;
+}
+.agent-compose__eye {
+  animation: agent-compose-blink 4.2s infinite;
+}
+@keyframes agent-compose-blink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  96.5% { transform: scaleY(0.1); }
+}
+/* listening: taller eyes and small lips, so it looks curious */
+.agent-compose__face[data-face="listening"] .agent-compose__eye {
+  animation: none;
+  transform: scaleY(1.35);
+}
+.agent-compose__face[data-face="listening"] .agent-compose__mouth {
+  transform: scaleX(0.36);
+}
+/* working: a line runs around the head's own outline and the eyes look up; the
+   mouth is left alone */
+.agent-compose__head {
+  transition: opacity 160ms ease;
+}
+.agent-compose__arc {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+@keyframes agent-compose-run {
+  to { stroke-dashoffset: -239; }
+}
+.agent-compose__face[data-face="working"] .agent-compose__head {
+  opacity: 0.22;
+}
+.agent-compose__face[data-face="working"] .agent-compose__arc {
+  opacity: 1;
+  animation: agent-compose-run 1.3s linear infinite;
+}
+.agent-compose__face[data-face="working"] .agent-compose__eye {
+  animation: none;
+  transform: translateY(-3px);
+}
+/* reduce motion: nothing travels (the script), blinks or spins */
+@media (prefers-reduced-motion: reduce) {
+  .agent-compose__eye,
+  .agent-compose__face[data-face="working"] .agent-compose__arc,
+  .agent-bar.agent-compose .fa-spin {
+    animation: none;
+  }
+  .agent-compose__dim,
+  .agent-compose__face svg,
+  .agent-compose__hero {
+    transition: none !important;
+  }
+}
+
+/* ---- at rest: one line, whatever is typed ---- */
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__field {
+  padding-bottom: 0;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__footer,
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__files {
+  display: none !important;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__top {
+  flex-wrap: nowrap;
+  row-gap: 0;
+  padding: 3px 4px;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__input {
+  order: 0;
+  flex: 1 1 auto;
+  height: 22px !important;
+  padding: 1px 2px;
+  overflow: hidden !important;
+  white-space: pre;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__attach {
+  display: none;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__agent,
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__go {
+  position: static;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__agent {
+  width: auto;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__go {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 11px;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__go-label {
+  display: none;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__running {
+  align-self: flex-end;
+  margin-left: 0;
+}
+html .agent-bar.agent-compose:not([data-compose]) .agent-bar__menu {
+  top: calc(var(--agent-bar-top-h, 30px) + 6px);
+}
+
+/* ---- at rest on a phone: slimmer still ----
+   A tap opens the full screen, where every control is. So the bar is the mark,
+   the text and "N running": no agent, no send, and the mode's name only while
+   a draft is left in a mode other than Ask (data-compose-draft). */
+html .agent-bar.agent-compose[data-compose-phone="true"]:not([data-compose]) .agent-bar__agent,
+html .agent-bar.agent-compose[data-compose-phone="true"]:not([data-compose]) .agent-bar__go,
+html .agent-bar.agent-compose[data-compose-phone="true"]:not([data-compose]) .agent-bar__scope .agent-bar__caret {
+  display: none;
+}
+html .agent-bar.agent-compose[data-compose-phone="true"]:not([data-compose])[data-compose-draft="false"] .agent-bar__scope,
+html .agent-bar.agent-compose[data-compose-phone="true"]:not([data-compose])[data-compose-draft="false"] .agent-bar__scope:hover {
+  padding: 0 2px 0 7px;
+  background: transparent;
+}
+html .agent-bar.agent-compose[data-compose-phone="true"]:not([data-compose])[data-compose-draft="false"] .agent-bar__scope-label {
+  display: none;
+}
+html .agent-bar.agent-compose[data-compose-phone="true"]:not([data-compose]) .agent-bar__running {
+  margin-right: 2px;
+}
+
+/* ---- open, every shape ----
+   Rows, top to bottom: the text (with the face); attached files; the folder
+   row; a message; the controls. */
+html .agent-bar.agent-compose[data-compose] .agent-bar__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 12px 10px;
+}
+html .agent-bar.agent-compose[data-compose] .agent-compose__bg {
+  border-radius: 18px;
+  border-color: var(--agent-bar-border-strong);
+  box-shadow: var(--agent-bar-shadow);
+}
+.agent-bar[data-compose] .agent-compose__toprow { order: 0; }
+.agent-bar[data-compose] .agent-compose__hero { order: 1; }
+.agent-bar[data-compose] .agent-bar__top { order: 2; }
+.agent-bar[data-compose] .agent-bar__files { order: 3; }
+.agent-bar[data-compose] .agent-bar__footer { order: 4; }
+.agent-bar[data-compose] .agent-bar__note { order: 5; }
+.agent-bar[data-compose] .agent-compose__controls { order: 6; }
+
+html .agent-bar.agent-compose[data-compose] .agent-bar__top {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0;
+  row-gap: 0;
+  min-height: 0;
+  padding: 0;
+}
+.agent-bar[data-compose] .agent-compose__face {
+  width: 40px;
+  height: 40px;
+}
+.agent-compose__slot--side {
+  flex: none;
+  align-self: flex-start;
+  margin-right: 8px;
+}
+html .agent-bar.agent-compose[data-compose] .agent-bar__input {
+  order: 0;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 56px;
+  /* the first line sits level with the middle of the face */
+  padding: 8px 4px 0;
+  white-space: pre-wrap;
+  font-size: 16px;
+  line-height: 24px;
+}
+html .agent-bar.agent-compose[data-compose][data-busy="true"] .agent-bar__input {
+  opacity: 0.6;
+}
+/* "N running": at the top right, beside the text */
+html .agent-bar.agent-compose[data-compose] .agent-bar__running {
+  align-self: flex-start;
+  height: 28px;
+  margin: 6px 0 0 8px;
+  border-radius: 14px;
+  font-size: 13px;
+}
+
+html .agent-bar.agent-compose[data-compose] .agent-compose__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-compose__grow {
+  flex: 1 1 auto;
+}
+html .agent-bar.agent-compose[data-compose] .agent-bar__scope {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 14px;
+  font-size: 13px;
+}
+html .agent-bar.agent-compose[data-compose] .agent-bar__attach {
+  position: static;
+  display: flex;
+  align-self: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+}
+html .agent-bar.agent-compose[data-compose][data-item="download"] .agent-bar__attach {
+  display: none;
+}
+html .agent-bar.agent-compose[data-compose] .agent-bar__agent {
+  position: static;
+  align-self: auto;
+  /* a long agent name gives way before the row overflows */
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 28px;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  border-radius: 14px;
+  background: var(--agent-bar-chip);
+  font-size: 13px;
+}
+html .agent-bar.agent-compose[data-compose] .agent-bar__agent:hover,
+html .agent-bar.agent-compose[data-compose] .agent-bar__agent.is-open {
+  background: var(--agent-bar-chip-hover);
+}
+.agent-bar[data-compose] .agent-compose__agent-name {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* send is named after the mode */
+html .agent-bar.agent-compose[data-compose] .agent-bar__go {
+  position: static;
+  align-self: auto;
+  width: auto;
+  height: 28px;
+  gap: 6px;
+  padding: 0 13px;
+  border-radius: 14px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+html .agent-bar.agent-compose[data-compose] .agent-bar__go-label {
+  display: inline;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* attached files: a row of the box, under the text */
+html .agent-bar.agent-compose[data-compose] .agent-bar__files {
+  padding: 0 2px;
+  border-top: 0;
+}
+/* the folder row runs the box's full width */
+html .agent-bar.agent-compose[data-compose] .agent-bar__footer {
+  height: auto;
+  min-height: 36px;
+  margin: 0 -12px;
+  padding: 0 14px;
+  border-top: 1px solid var(--agent-bar-border);
+  border-bottom: 1px solid var(--agent-bar-border);
+}
+/* a message or progress: a row of the box, not a box of its own */
+html .agent-bar.agent-compose[data-compose] .agent-bar__note {
+  position: static;
+  z-index: auto;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html .agent-bar.agent-compose[data-compose] .agent-bar__drop {
+  border-radius: 18px;
+}
+
+/* ---- centred: a pre-filled link, desktop ---- */
+html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__field {
+  --agent-compose-w: min(680px, calc(100vw - 32px));
+  position: fixed;
+  top: 16vh;
+  left: calc(50vw - var(--agent-compose-w) / 2);
+  right: auto;
+  width: var(--agent-compose-w);
+  gap: 10px;
+  padding: 14px 16px;
+}
+html .agent-bar.agent-compose[data-compose="centre"] .agent-compose__bg {
+  border-radius: 22px;
+}
+.agent-bar[data-compose="centre"] .agent-compose__dim {
+  opacity: 1;
+}
+.agent-bar[data-compose="centre"] .agent-compose__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px 4px;
+}
+.agent-bar[data-compose="centre"] .agent-compose__face {
+  width: 72px;
+  height: 72px;
+}
+.agent-bar[data-compose="centre"] .agent-compose__greet {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+}
+html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__input {
+  min-height: 82px;
+  padding: 2px 4px;
+  font-size: 18px;
+  line-height: 26px;
+}
+html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__footer {
+  margin: 0 -16px;
+  padding: 0 18px;
+}
+html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__scope,
+html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__agent,
+html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__go,
+html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__attach {
+  height: 30px;
+  border-radius: 15px;
+}
+/* "N running": the box's top right corner */
+html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__running {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  height: 30px;
+  margin: 0;
+  border-radius: 15px;
+}
+
+/* ---- phones: the view is the visible part of the screen ---- */
+/* the page behind must not scroll under it */
+html.agent-compose-screen,
+html.agent-compose-screen body {
+  overflow: hidden;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__field {
+  position: fixed;
+  /* what the on-screen keyboard leaves (set by the script) */
+  top: var(--agent-compose-vvt, 0px);
+  left: 0;
+  right: auto;
+  width: 100vw;
+  height: var(--agent-compose-vvh, 100dvh);
+  border-width: 0;
+  padding: env(safe-area-inset-top) 12px calc(10px + env(safe-area-inset-bottom));
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-compose__bg {
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.agent-bar[data-compose="screen"] .agent-compose__toprow {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  margin: 0 -2px;
+}
+.agent-bar.agent-compose .agent-compose__x {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+}
+.agent-compose__x svg {
+  width: 16px;
+  height: 16px;
+}
+/* The large face waits in the free space under the text. It is laid over the
+   text area and takes no room, so the text never moves. Its top is set by the
+   script: the middle of the free space, which changes with the keyboard. */
+.agent-bar[data-compose="screen"] .agent-compose__hero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  pointer-events: none;
+  transition: top 220ms ease;
+}
+/* the greeting belongs to the face: under it, and gone once you type */
+.agent-bar[data-compose="screen"][data-compose-typing="false"][data-compose-roomy="true"] .agent-compose__greet {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+}
+.agent-bar[data-compose="screen"] .agent-compose__slot--hero .agent-compose__face {
+  width: 84px;
+  height: 84px;
+}
+.agent-bar[data-compose="screen"] .agent-compose__slot--top .agent-compose__face {
+  width: 28px;
+  height: 28px;
+}
+/* the text fills the screen down to the rows at the bottom */
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__top {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__input {
+  height: 100% !important;
+  min-height: 0;
+  padding: 2px 6px;
+  overflow-y: auto !important;
+  font-size: 18px;
+  line-height: 26px;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__scope,
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__agent,
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__attach {
+  height: 36px;
+  border-radius: 18px;
+}
+/* Four named controls do not fit a phone's width, and the mode chip already
+   says what send does: send is the arrow alone. */
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__go {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 18px;
+  font-size: 15px;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__go-label {
+  display: none;
+}
+/* "N running": the right end of the top row */
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__running {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 5px);
+  right: 10px;
+  height: 36px;
+  margin: 0;
+  padding: 0 10px;
+  border-radius: 18px;
+  font-size: 14px;
+}
+/* The switch and the name do not fit one line: App / Plugin gets a line of
+   its own above the folder name, and what the name will do one under it. */
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__footer {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__seg {
+  margin-left: 0;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__seg-item {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__name {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__name-input {
+  height: 36px;
+  font-size: 16px;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__name-status {
+  flex-basis: 100%;
+  max-width: none;
+  padding: 0 0 6px;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-bar__menu:not(.agent-bar__menu--running) .agent-bar__row {
+  height: 40px;
+  font-size: 15px;
+}
+
+/* ---- the app page's bar (agent-bar-app.js): Ask only ----
+   It has a bare mark where the home bar has its mode chip. At rest the face
+   stands in that mark's place, the same size and colour. */
+.agent-bar[data-item="ask_app"] .agent-compose__slot--chip {
+  flex: none;
+  margin: 3px 2px 0 8px;
+}
+.agent-bar[data-item="ask_app"]:not([data-compose]) .agent-compose__face {
+  width: 16px;
+  height: 16px;
+  color: var(--agent-bar-muted);
+}
+/* On a phone that bar sits in the page's strip, which blurs what is behind it.
+   A blurred box keeps a full-screen child inside itself, so the blur is off
+   while the view covers the screen (and the strip with it). */
+html.agent-compose-screen .mobile-bottom-nav {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---- phones: the button that opens the menu ----
+   Left of the bar. It was the Pinokio logo, which put two logos side by side
+   with the bar's own mark, and a logo does not say "menu". It shows three
+   lines, the icon Pinokio's phone menu button had before the logo took its job
+   (.main-sidebar-mobile-toggle). Only the picture changes: the same button,
+   doing the same thing. Desktop keeps the logo. */
+@media only screen and (max-width: 768px) {
+  body.main-sidebar-page > header.navheader .home .icon {
+    display: none !important;
+  }
+  body.main-sidebar-page > header.navheader .home {
+    color: rgba(15, 23, 42, 0.82);
+  }
+  body.dark.main-sidebar-page > header.navheader .home {
+    color: rgba(250, 250, 250, 0.9);
+  }
+  body.main-sidebar-page > header.navheader .home::before {
+    content: "";
+    width: 18px;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+    box-shadow: 0 -6px 0 currentColor, 0 6px 0 currentColor;
+  }
+}
+/* the same on an app's page, in its own phone layout */
+html.agent-bar-app-phone .mobile-nav-menu .mobile-bottom-nav__logo {
+  display: none !important;
+}
+html.agent-bar-app-phone .mobile-nav-menu::before {
+  content: "";
+  width: 18px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  box-shadow: 0 -6px 0 currentColor, 0 6px 0 currentColor;
+}

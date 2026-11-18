@@ -764,6 +764,9 @@
 
     // Get Help's Ask AI (logs.js, in a frame of this page) sends its question here.
     window.PinokioAgentBarApp.ask = (text) => submit(String(text == null ? '' : text));
+    // for the compose view (agent-bar-compose.js): leave the bar; the chosen agent
+    window.PinokioAgentBarApp.leave = leave;
+    window.PinokioAgentBarApp.tool = selectedTool;
 
     running.addEventListener('click', () => toggleMenu('running'));
     agentButton.addEventListener('click', () => toggleMenu('agent'));

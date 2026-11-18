@@ -977,6 +977,9 @@
       state.menu = null;
       render();
     };
+    // for the compose view (agent-bar-compose.js): leave the bar; the chosen agent
+    api.leave = leave;
+    api.tool = selectedTool;
 
     function toggleMenu(which) {
       if (state.busy) return;
