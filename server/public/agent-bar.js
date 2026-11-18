@@ -299,8 +299,12 @@
     // "Outside" means outside the box and its menus. The bar's own box is wider
     // than that (it fills the top bar's flexible middle and centers the field in
     // it), so the empty space left and right of the field is outside too.
+    // Inside the box, a press on anything but the open menu or a button puts the
+    // menu away. On a phone the box is the whole screen, so there is no outside.
     document.addEventListener('pointerdown', (event) => {
-      if (!inner.contains(event.target)) bar.leave();
+      const at = event.target;
+      if (!inner.contains(at)) bar.leave();
+      else if (bar.hasMenu() && !(at.closest && at.closest('.agent-bar__menu, button'))) bar.closeMenu();
     }, true);
     // A click inside a frame on this page (an app's own page, a side panel) never
     // reaches this document, so the check above does not see it. What does happen

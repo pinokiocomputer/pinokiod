@@ -712,12 +712,14 @@
         // Attached files go into the app's own temp folder first (see
         // agent-bar-attach.js).
         const attached = asked === null ? await shared.attachments.paths(appId) : [];
-        // Pinokio writes the request into a file in the app's folder: the words,
-        // where the attached files are, where this app's skill is and where to
-        // save output (server/lib/brain.js). The agent is started with the one
-        // line that points to that file, never with the request itself.
+        // Pinokio keeps the request in a session folder inside this app's folder:
+        // the words, the attached files, where this app's skill is and where to
+        // save output (server/lib/agent_sessions.js). The agent is started with
+        // the one line that points to it, never with the request itself.
         // Nothing is sent if that fails.
+        // With no words and no files there is no request and no folder.
         let text = '';
+        let session = '';
         if (prompt || attached.length) {
           if (!appId) throw new Error('This page does not know which app it is on.');
           const response = await fetch('/brain/ask', {
@@ -730,11 +732,12 @@
             throw new Error(brain && typeof brain.error === 'string' && brain.error ? brain.error : 'Failed to prepare the Ask.');
           }
           text = brain.prompt;
+          if (brain.id) session = brain.id; // the session's folder is named by it
         }
         if (drawer) {
           // its own session, so a session that is already running is left alone
           const opened = drawer.openWithAgent({
-            agentHref: withParam(tool.href, 'session', newSession()),
+            agentHref: withParam(tool.href, 'session', session || newSession()),
             prompt: text,
             said: prompt, // what the dock lists the session by: the user's words
             workspaceCwd,
@@ -754,6 +757,7 @@
         url.searchParams.set('plugin', pluginPath);
         url.searchParams.set('plugin_label', tool.label);
         if (text) url.searchParams.set('prompt', text);
+        if (session) url.searchParams.set('session', session);
         shared.navigate(`${url.pathname}${url.search}`);
       } catch (error) {
         state.busy = false;
@@ -798,6 +802,21 @@
     });
     // a shell opened from the top bar's shell button (agent-bar-shell.js)
     window.addEventListener('pinokio:shell-opened', () => window.setTimeout(loadSessions, 1500));
+    // The dock saw the running sessions change (one was stopped from its window,
+    // or ended) and hands over the list it read. Most changes are in other
+    // places: the bar is drawn again only when this app's own sessions differ,
+    // because a redraw resets a Stop that is waiting for its second click.
+    window.addEventListener('pinokio:sessions-changed', (event) => {
+      const shells = event.detail && event.detail.shells;
+      if (!isRun || !workspaceCwd || !Array.isArray(shells)) return;
+      loadTools().then(() => {
+        const next = readSessions(shells);
+        const signature = (list) => JSON.stringify(list.map((session) => [session.key, session.startTime]));
+        if (signature(next) === signature(state.sessions)) return;
+        state.sessions = next;
+        render();
+      });
+    });
 
     render();
     return root;

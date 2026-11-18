@@ -11898,7 +11898,9 @@ const rerenderMenuSection = (container, html) => {
         launchUrl.searchParams.set(key, value)
         consumedKeys.push(key)
       })
-      launchUrl.searchParams.set("session", createLaunchSession())
+      if (!launchUrl.searchParams.has("session")) {
+        launchUrl.searchParams.set("session", createLaunchSession())
+      }
       const relativeHref = `${launchUrl.pathname}${launchUrl.search}${launchUrl.hash}`
       return {
         launch: {

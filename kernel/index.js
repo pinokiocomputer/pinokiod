@@ -590,6 +590,10 @@ class Kernel {
     return loaded.resolved
   }
   log(data, group, info) {
+    // a job keeps what it prints in its own folder (server/lib/agent_jobs.js)
+    if (this.api && this.api.jobs && this.api.jobs.has(group)) {
+      return
+    }
     this.log_queue.push({ data, group, info })
   }
   async network_active() {

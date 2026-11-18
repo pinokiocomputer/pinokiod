@@ -188,6 +188,8 @@ html.agent-bar-panel-still body.main-sidebar-page > main {
   }
   .agent-bar-panel {
     border-left: 0;
+    /* ends where the on-screen keyboard begins (set in agent-bar-panel.js) */
+    bottom: var(--agent-dock-keyboard, 0px);
   }
   /* the narrow bar keeps its room for typing: the count is just the number */
   .agent-bar__running-word {

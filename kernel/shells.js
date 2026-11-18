@@ -279,6 +279,12 @@ class Shells {
       if (!parentMeta || !parentMeta.path) {
         throw new Error(`unable to trigger "${action}" without a parent script`)
       }
+      if (action === "job") {
+        throw new Error("A plugin's job is started by Pinokio's job runner only.")
+      }
+      if (parentMeta.action === "job") {
+        throw new Error("A job's steps cannot trigger another action.")
+      }
 
       const runningKey = getParentRunningKey()
       if (runningKey && !this.kernel.api.running[runningKey]) {
@@ -447,7 +453,11 @@ class Shells {
       event: "/error:.*triton/i",
       break: false
     }]
-    params.on = params.on.concat(defaultHandlers)
+    // What a job's agent prints is its own text: only handlers the plugin
+    // wrote itself apply to it.
+    if (!(params.$parent && params.$parent.action === "job")) {
+      params.on = params.on.concat(defaultHandlers)
+    }
 
     const collectBreakErrors = (text) => {
       const errors = new Set()

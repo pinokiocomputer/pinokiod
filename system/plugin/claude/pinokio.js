@@ -43,5 +43,47 @@ module.exports = {
       input: true,
       buffer: 1024
     }
+  }],
+  // The same agent's one-off command: it does the request, prints its answer and
+  // ends. It is started with permission to act, since nobody is there to give it.
+  job: [{
+    when: "{{platform === 'win32'}}",
+    method: "shell.run",
+    params: {
+      shell: "bash",
+      conda: {
+        skip: true
+      },
+      env: {
+        CLAUDE_CODE_GIT_BASH_PATH: "{{kernel.path('bin/miniforge/Library/bin/bash.exe')}}"
+      },
+      message: {
+        _: [
+          "npx",
+          "-y",
+          "@anthropic-ai/claude-code@latest",
+          "-p",
+          "--dangerously-skip-permissions",
+          "{{args.prompt}}"
+        ]
+      },
+      path: "{{args.cwd}}"
+    }
+  }, {
+    when: "{{platform !== 'win32'}}",
+    method: "shell.run",
+    params: {
+      message: {
+        _: [
+          "npx",
+          "-y",
+          "@anthropic-ai/claude-code@latest",
+          "-p",
+          "--dangerously-skip-permissions",
+          "{{args.prompt}}"
+        ]
+      },
+      path: "{{args.cwd}}"
+    }
   }]
 }

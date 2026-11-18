@@ -19,17 +19,7 @@ const LINE = (file) => `My message is in ${file}. Read it and respond as if I ha
 
 test("the request line is one line that names the file", () => {
   assert.equal(RequestFile.line("SPEC.md"), LINE("SPEC.md"))
-  assert.equal(/[\r\n]/.test(RequestFile.line(".pinokio-temp/requests/20261117-aaaaaaaa.md")), false)
-})
-
-test("an Ask's request is saved in the folder the agent starts in, lines intact", async () => {
-  await withFolder(async (dir) => {
-    const line = await RequestFile.save(dir, "20261117-aaaaaaaa", "one\n\ntwo\n- three")
-    assert.equal(line, LINE(".pinokio-temp/requests/20261117-aaaaaaaa.md"), "the path uses / on every system")
-    assert.equal(fs.readFileSync(path.join(dir, ".pinokio-temp", "requests", "20261117-aaaaaaaa.md"), "utf8"), "one\n\ntwo\n- three\n")
-    await RequestFile.save(dir, "20261117-bbbbbbbb", "another")
-    assert.equal(fs.readdirSync(path.join(dir, ".pinokio-temp", "requests")).length, 2, "an earlier request is kept")
-  })
+  assert.equal(/[\r\n]/.test(RequestFile.line("/home/brain/sessions/20261117-140502-aaaaaaaa/request.md")), false)
 })
 
 test("a new folder's request line points to the SPEC.md that holds the words", async () => {

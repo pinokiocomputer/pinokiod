@@ -340,6 +340,9 @@
           pruneTabs();
           renderChip();
           if (menuOpen) renderMenu();
+          // an app page's bar keeps its own count of the app's sessions: it is
+          // handed the list that was just read
+          window.dispatchEvent(new window.CustomEvent('pinokio:sessions-changed', { detail: { shells } }));
         }
         return true;
       })
@@ -1882,6 +1885,19 @@
       fitRow();
       tile();
     });
+    // A phone's on-screen keyboard covers the bottom of the screen without making
+    // the page shorter. The window ends where the keyboard begins (see the
+    // styles), so the line being typed on stays in view.
+    const vv = window.visualViewport;
+    if (vv) {
+      const syncKeyboard = () => {
+        const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        root.style.setProperty('--agent-dock-keyboard', `${covered}px`);
+      };
+      vv.addEventListener('resize', syncKeyboard);
+      vv.addEventListener('scroll', syncKeyboard);
+      syncKeyboard();
+    }
     // Reads what is running. Until that has worked once (with the agents known),
     // the tabs are left exactly as they were saved; then the windows come back.
     const look = () => {

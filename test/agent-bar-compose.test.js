@@ -47,7 +47,7 @@ async function page(t, options = {}) {
       }
       window.fetch = async (url, init) => {
         if (init && init.method === 'POST') posts.push(String(url))
-        if (String(url) === '/info/shells') return { ok: true, json: async () => [] }
+        if (String(url) === '/info/shells') return { ok: true, json: async () => (options.shells ? options.shells() : []) }
         if (String(url).split('?')[0] === '/api/plugin/menu') {
           return { ok: true, json: async () => ({ menu: [{ href: '/run/plugin/codex/pinokio.js', title: 'Codex', default: true }] }) }
         }
@@ -160,6 +160,23 @@ test('a click outside closes it', async (t) => {
   p.document.getElementById('page').dispatchEvent(new p.window.Event('pointerdown', { bubbles: true }))
   await settle(p.window)
   assert.equal(p.shape(), '')
+})
+
+test('a press on the text puts an open menu away and keeps the view; a press in the menu does not', async (t) => {
+  const p = await page(t, { media: [PHONE, TOUCH] })
+  await p.focus()
+  const menu = p.root.querySelector('.agent-bar__menu:not(.agent-bar__menu--running)')
+  const press = (target) => target.dispatchEvent(new p.window.Event('pointerdown', { bubbles: true }))
+  p.root.querySelector('.agent-bar__agent').click()
+  await settle(p.window)
+  assert.equal(menu.hidden, false)
+  press(menu.querySelector('.agent-bar__row'))
+  await settle(p.window)
+  assert.equal(menu.hidden, false, 'a press on a row leaves the menu for the click that picks it')
+  press(p.input)
+  await settle(p.window)
+  assert.equal(menu.hidden, true)
+  assert.equal(p.shape(), 'screen', 'the view stays open')
 })
 
 test('each mode has its greeting; Download keeps its example link', async (t) => {
@@ -427,6 +444,38 @@ test('app page: a send that goes through closes the view and empties the bar', a
   assert.ok(p.posts.includes('/brain/ask'))
   assert.equal(p.shape(), '')
   assert.equal(p.input.value, '')
+})
+
+// what the dock says when what it sees running has changed: the list it just read
+const sessionsChanged = (p, shells) => {
+  p.window.dispatchEvent(new p.window.CustomEvent('pinokio:sessions-changed', { detail: { shells } }))
+  return settle(p.window)
+}
+const OWN = { id: 'x', group: '/home/plugin/codex/pinokio.js?cwd=/home/api/demo&session=s1', start_time: 1 }
+const ELSEWHERE = { id: 'y', group: '/home/plugin/codex/pinokio.js?cwd=/home/api/other&session=s2', start_time: 2 }
+
+test('app page: the running count follows the dock when the running sessions change', async (t) => {
+  const p = await page(t, { app: true, shells: () => [OWN] })
+  const count = p.root.querySelector('.agent-bar__running')
+  assert.equal(count.hidden, false)
+  assert.match(count.textContent, /^1 running/)
+  // stopped from the dock's window
+  await sessionsChanged(p, [])
+  assert.equal(count.hidden, true)
+})
+
+test('app page: a change to another app\'s sessions redraws nothing and reads nothing again', async (t) => {
+  let reads = 0
+  const p = await page(t, { app: true, shells: () => { reads += 1; return [OWN] } })
+  p.root.querySelector('.agent-bar__running').click()
+  await settle(p.window)
+  // a Stop waiting for its second click is in this row: a redraw would reset it
+  const row = p.root.querySelector('.agent-bar__menu .agent-bar__row')
+  assert.ok(row)
+  const readsBefore = reads
+  await sessionsChanged(p, [OWN, ELSEWHERE])
+  assert.equal(row.isConnected, true, 'the list was not drawn again')
+  assert.equal(reads, readsBefore, 'the dock\'s list is used, not asked for again')
 })
 
 test('app page: send on the bar at rest does not open the view', async (t) => {

@@ -59,5 +59,29 @@ module.exports = {
       path: "{{args.cwd}}",
       input: true
     }
+  }],
+  // The same agent's one-off command: it does the request, prints its answer and
+  // ends. It is started with permission to act, since nobody is there to give it.
+  job: [{
+    when: "{{platform === 'win32'}}",
+    method: "shell.run",
+    params: {
+      shell: "bash",
+      message: {
+        _: ["opencode", "run", "{{args.prompt}}"],
+        auto: true
+      },
+      path: "{{args.cwd}}"
+    }
+  }, {
+    when: "{{platform !== 'win32'}}",
+    method: "shell.run",
+    params: {
+      message: {
+        _: ["opencode", "run", "{{args.prompt}}"],
+        auto: true
+      },
+      path: "{{args.cwd}}"
+    }
   }]
 }

@@ -447,9 +447,15 @@ body.dark .agent-bar__note[data-kind="error"] {
   font-size: 13px;
   text-align: left;
 }
-.agent-bar__row:hover,
 .agent-bar__row.is-current {
   background: var(--agent-bar-chip);
+}
+/* A finger has no hover: on a touch screen the row it last touched would stay
+   lit and look like the chosen one. */
+@media (hover: hover) {
+  .agent-bar__row:hover {
+    background: var(--agent-bar-chip);
+  }
 }
 .agent-bar__row-img {
   flex: none;

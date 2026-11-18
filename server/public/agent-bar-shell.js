@@ -14,6 +14,11 @@
 //   pick one (Dev)   -> the same message the Plugins page sends when a
 //                       "Project Shell" row is clicked: { launch: { name, href, label } }
 //
+// On a phone the app page hides its top bar, and the button with it. There the
+// same list is behind an "Open a shell" row at the end of the slide-in menu's
+// list: a tap shows the app's shells under the row, and picking one closes the
+// menu and opens the shell the same way.
+//
 // Nothing else on the page is changed.
 (function (window, document) {
   'use strict';
@@ -78,6 +83,45 @@
     }).filter(Boolean);
   }
 
+  // This app's shells, read once per page for both ways in. A failed read is
+  // tried again the next time it is asked for.
+  let shellsRead = null;
+  function readAppShells() {
+    if (shellsRead) return shellsRead;
+    const folder = appFolder();
+    if (!folder) return Promise.reject(new Error('No app folder.'));
+    shellsRead = fetch(`/api/plugin/menu?workspace=${encodeURIComponent(folder)}`)
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load shells.');
+        return res.json();
+      })
+      .then(readShells);
+    shellsRead.catch(() => { shellsRead = null; });
+    return shellsRead;
+  }
+
+  function openShell(shell) {
+    const isRun = Boolean(document.getElementById('ask-ai-tab') || document.getElementById('ask-ai-drawer'));
+    const drawer = isRun ? (window.PinokioAgentDock || window.PinokioAskAiDrawer || null) : null;
+    if (drawer && typeof drawer.openShellTool === 'function') {
+      // Run: the docked window, with a session of its own
+      Promise.resolve(drawer.openShellTool(shell)).then(() => {
+        // the agent bar's "N running" count reads the running list again
+        window.dispatchEvent(new CustomEvent('pinokio:shell-opened'));
+      });
+      return;
+    }
+    // Dev: what the Plugins page sends for a "Project Shell" row
+    const session = newSession();
+    window.postMessage({
+      launch: {
+        name: withSession(shell.target, session),
+        href: withSession(shell.href, session),
+        label: shell.label,
+      },
+    }, window.location.origin);
+  }
+
   function build(anchor) {
     const root = el('div', 'agent-bar-shell');
     const button = el('button', 'btn2 agent-bar-shell__trigger');
@@ -134,25 +178,14 @@
       }
     }
 
-    // Read once per page, like the agent menu. A failed read is tried again
-    // the next time the menu opens.
+    // A failed read is tried again the next time the menu opens.
     let loading = null;
     function load() {
       if (loading) return loading;
-      const folder = appFolder();
-      if (!folder) {
-        state.failed = true;
-        render();
-        return Promise.resolve();
-      }
       state.failed = false;
-      loading = fetch(`/api/plugin/menu?workspace=${encodeURIComponent(folder)}`)
-        .then((res) => {
-          if (!res.ok) throw new Error('Failed to load shells.');
-          return res.json();
-        })
-        .then((payload) => {
-          state.shells = readShells(payload);
+      loading = readAppShells()
+        .then((shells) => {
+          state.shells = shells;
           render();
         })
         .catch(() => {
@@ -171,25 +204,7 @@
 
     function open(shell) {
       close();
-      const isRun = Boolean(document.getElementById('ask-ai-tab') || document.getElementById('ask-ai-drawer'));
-      const drawer = isRun ? (window.PinokioAgentDock || window.PinokioAskAiDrawer || null) : null;
-      if (drawer && typeof drawer.openShellTool === 'function') {
-        // Run: the docked window, with a session of its own
-        Promise.resolve(drawer.openShellTool(shell)).then(() => {
-          // the agent bar's "N running" count reads the running list again
-          window.dispatchEvent(new CustomEvent('pinokio:shell-opened'));
-        });
-        return;
-      }
-      // Dev: what the Plugins page sends for a "Project Shell" row
-      const session = newSession();
-      window.postMessage({
-        launch: {
-          name: withSession(shell.target, session),
-          href: withSession(shell.href, session),
-          label: shell.label,
-        },
-      }, window.location.origin);
+      openShell(shell);
     }
 
     button.addEventListener('click', (event) => {
@@ -224,6 +239,73 @@
     return root;
   }
 
+  // The phone menu's row. It is built from the page's own row markup (.btn >
+  // .tab > icon + .display), so the page's styles for the menu's rows apply.
+  function menuRow(iconClass, label, note) {
+    const row = el('button', 'btn header-item agent-bar-shell-row__item');
+    row.type = 'button';
+    const tab = el('div', 'tab');
+    const icon = el('i', iconClass);
+    icon.setAttribute('aria-hidden', 'true');
+    tab.append(icon, el('div', 'display', label));
+    // what the shell is, in the room left after its name
+    tab.appendChild(note ? el('div', 'agent-bar-shell-row__note', note) : el('div', 'flexible'));
+    row.appendChild(tab);
+    return row;
+  }
+
+  function buildRow(scroller) {
+    const root = el('div', 'agent-bar-shell-row');
+    const toggle = menuRow('fa-solid fa-terminal', 'Open a shell');
+    toggle.classList.add('agent-bar-shell-row__toggle');
+    toggle.setAttribute('aria-expanded', 'false');
+    const list = el('div', 'agent-bar-shell-row__list');
+    list.hidden = true;
+    root.append(toggle, list);
+    scroller.appendChild(root);
+
+    const state = { open: false, shells: null, failed: false };
+
+    function render() {
+      toggle.setAttribute('aria-expanded', state.open ? 'true' : 'false');
+      list.hidden = !state.open;
+      list.textContent = '';
+      if (!state.open) return;
+      if (state.failed) {
+        list.appendChild(el('div', 'agent-bar-shell-row__empty', "Couldn't read this app's shells."));
+      } else if (!state.shells) {
+        list.appendChild(el('div', 'agent-bar-shell-row__empty', 'Loading…'));
+      } else if (!state.shells.length) {
+        list.appendChild(el('div', 'agent-bar-shell-row__empty', 'This app has no shells.'));
+      } else {
+        state.shells.forEach((shell) => {
+          const row = menuRow(shell.iconClass, shell.label, shell.description);
+          row.addEventListener('click', () => {
+            state.open = false;
+            render();
+            // the menu goes away the way a tap beside it sends it away
+            const backdrop = document.querySelector('[data-mobile-menu-backdrop]');
+            if (backdrop && document.body.classList.contains('mobile-menu-open')) backdrop.click();
+            openShell(shell);
+          });
+          list.appendChild(row);
+        });
+      }
+    }
+
+    toggle.addEventListener('click', () => {
+      state.open = !state.open;
+      render();
+      if (!state.open) return;
+      state.failed = false;
+      readAppShells()
+        .then((shells) => { state.shells = shells; })
+        .catch(() => { state.failed = true; })
+        .then(render);
+    });
+    return root;
+  }
+
   // The Home Server button is in the top bar's markup; the button is put in as
   // soon as that markup exists, so the top bar is drawn with it the first time.
   function mount() {
@@ -234,7 +316,19 @@
     return true;
   }
 
+  // The row goes at the end of the menu's list, after the part the page redraws.
+  // Not before the page is read to its end: put in earlier, the rest of the
+  // list would be added after it.
+  function mountRow() {
+    if (document.querySelector('.agent-bar-shell-row')) return;
+    const scroller = document.querySelector('.appcanvas > aside .menu-scroller');
+    if (scroller) buildRow(scroller);
+  }
+
   window.PinokioShellButton = { mount };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountRow, { once: true });
+  else mountRow();
 
   if (!mount()) {
     const watcher = new MutationObserver(() => {

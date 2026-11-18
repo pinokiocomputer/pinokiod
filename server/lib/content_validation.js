@@ -266,7 +266,7 @@ function createContentValidationService({ kernel }) {
       if (topLevelFunctionKeys.length > 0) {
         errors.push(buildError(
           `Top-level function fields are not supported: ${topLevelFunctionKeys.join(", ")}.`,
-          "Only action fields such as run, install, uninstall, update, and the installed status check may be functions.",
+          "Only action fields such as run, job, install, uninstall, update, and the installed status check may be functions.",
           { file: absolutePath }
         ))
       }

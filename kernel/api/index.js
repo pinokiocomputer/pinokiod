@@ -33,6 +33,10 @@ class Api {
     this.running = {}
     this.running_paths = {}
     this.done = {}
+    // The running jobs, by id: the requests of Pinokio's job runner
+    // (server/lib/agent_jobs.js). Only a request in here may run a plugin's
+    // `job`. A job is kept by its id and by nothing else: see isJob.
+    this.jobs = new Map()
     this.waiter = {}
     this.proxies = {}
     this.mods = {}
@@ -426,6 +430,37 @@ class Api {
     delete this.running[id]
     delete this.running_paths[id]
   }
+  // A job's request. A job is kept by its id: it does not answer a script that
+  // waits for the plugin's file, and says and records nothing under the
+  // plugin's path. Only process() lets a `job` in.
+  isJob(request) {
+    return !!request && request.action === "job"
+  }
+  // Ends a job: lets go of everything kept under its id, and says so once.
+  // False when there is no such job any more.
+  endJob(id) {
+    if (!this.jobs.has(id)) {
+      return false
+    }
+    try {
+      this.kernel.shell.kill({ group: id }) // while the job is known: its shells keep no log (kernel.log)
+    } finally {
+      // whatever became of the kill, the job is let go of: no further step of it runs
+      this.jobs.delete(id)
+      this.forgetJob(id)
+      this.ondata({ id, type: "disconnect" })
+    }
+    return true
+  }
+  // What is kept under a job's id.
+  forgetJob(id) {
+    this.clearResolvedAction(id)
+    this.clearRunning(id)
+    delete this.done[id]
+    for (const kept of ["local", "global", "rpc", "args", "input"]) {
+      delete this.kernel.memory[kept][id]
+    }
+  }
   setRunning(request, done) {
     const id = this.requestId(request)
     if (!id) {
@@ -537,7 +572,7 @@ class Api {
   async resolveActionSteps({ request, script, scriptDir, actionKey, input, args }) {
     const id = this.requestId(request)
 
-    if (actionKey === "run" && script && typeof script.installed === "function" && this.isActionCandidate(script.install)) {
+    if ((actionKey === "run" || actionKey === "job") && script && typeof script.installed === "function" && this.isActionCandidate(script.install)) {
       let installed = null
       try {
         const context = await this.actionContext({ request, script, scriptDir, actionKey: "installed", input, args })
@@ -546,7 +581,10 @@ class Api {
         console.warn("Plugin installed check failed", request && request.path, error)
       }
       if (installed === false) {
-        return [this.pluginInstallNoticeStep(request, script)]
+        // a job has no page to show the notice on: it prints it
+        return [actionKey === "job"
+          ? { method: "log", params: { raw: `${script.title || "This plugin"} is not installed. Open its plugin page in Pinokio and click Install.\n` } }
+          : this.pluginInstallNoticeStep(request, script)]
       }
     }
 
@@ -572,6 +610,9 @@ class Api {
     return steps
   }
   async stop(req, ondata, options = {}) {
+    if (req.params.id && this.jobs.has(req.params.id)) {
+      return this.endJob(req.params.id)
+    }
     // 1. set the "stop" flag for the uri, so the next execution in the queue for the uri will NOT queue another task
     // 2. stream a message closing the socket
 
@@ -1170,7 +1211,7 @@ class Api {
         rpc: rawrpc,
         rawrpc
       })
-      if (i === 0 && request.path) {
+      if (i === 0 && request.path && !this.isJob(request)) {
         // also emit using the script path id so it is guaranteed to hit disk logs
         this.ondata({
           id: request.path,
@@ -1185,8 +1226,12 @@ class Api {
     } catch (_) {}
 
 
-    this.state = memory
-    this.executing = request
+    // what ran last, for a script. A job is kept by its id and by nothing else,
+    // so nothing here goes on pointing at it once it has ended.
+    if (!this.isJob(request)) {
+      this.state = memory
+      this.executing = request
+    }
     // get fully resolved env
     let env = await Environment.get2(request.path, this.kernel)
     // set template
@@ -1282,7 +1327,7 @@ class Api {
 
         this.kernel.memory.rpc[id].current = rpc.current
         this.kernel.memory.rpc[id].total = rpc.total
-        if (this.kernel && typeof this.kernel.markAppLaunchProgress === "function") {
+        if (!this.isJob(request) && this.kernel && typeof this.kernel.markAppLaunchProgress === "function") {
           this.kernel.markAppLaunchProgress(request.path, rpc.current, rpc.total)
         }
 
@@ -1337,7 +1382,7 @@ class Api {
           //if (!rpc.when) {
             if (typeof rpc.next === "undefined" || rpc.next === null) {
               // last call
-              if (script.daemon) {
+              if (script.daemon && !this.isJob(request)) {
                 this.ondata({
                   id: request.id || request.path,
                   type: "start",
@@ -1575,8 +1620,8 @@ class Api {
 
 
             // kill all connected shells
-            // if not daemon
-            if (script.daemon) {
+            // if not daemon: a job ends when its steps are over, whatever the plugin's file says
+            if (script.daemon && !this.isJob(request)) {
               this.ondata({
                 id: request.id || request.path,
                 type: "start",
@@ -1709,7 +1754,7 @@ class Api {
           }
         } else {
           let id = request.id || request.path
-          if (this.done[request.path]) {
+          if (!this.isJob(request) && this.done[request.path]) {
             this.done[request.path]({
               global: (this.kernel.memory.global[id] || {}),
               local: (this.kernel.memory.local[id] || {}),
@@ -1731,6 +1776,12 @@ class Api {
           type: "error",
           data: e && e.stack ? e.stack : String(e)
         })
+      } finally {
+        // a job that ended while this step was starting or working: what the
+        // step put under its id goes too
+        if (this.isJob(request) && !this.jobs.has(request.id)) {
+          this.forgetJob(request.id)
+        }
       }
     }, concurrency)
   }
@@ -1914,6 +1965,15 @@ class Api {
           const actionKey = request.action || 'run'
           request.action = actionKey
           const action = script ? script[actionKey] : null
+          // a plugin's `job` runs only for the job runner's own request
+          if (actionKey === "job" && this.jobs.get(request.id) !== request) {
+            this.ondata({
+              id: request.id || request.path,
+              type: "error",
+              data: "A plugin's job is started by Pinokio's job runner only."
+            })
+            return
+          }
 
           // 3. Check if the resolved endpoint has the requested action attribute and resolve it to steps.
           if (this.isActionCandidate(action)) {

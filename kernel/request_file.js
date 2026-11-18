@@ -1,26 +1,17 @@
 "use strict"
 
-// How the text of a request reaches an agent: the request is in a file inside
-// the folder the agent starts in, and the plugin is started with one line that
-// points to the file.
+// How the text of a request reaches an agent: the request is in a file, and the
+// plugin is started with one line that points to the file.
 
 const fs = require("fs")
 const path = require("path")
 
-const FOLDER = [".pinokio-temp", "requests"]
 const SPEC = "SPEC.md"
 
 // The request line. `file` is relative to the folder the agent starts in, with
-// `/` on every system.
+// `/` on every system: a session's request.md (server/lib/agent_sessions.js),
+// or SPEC.md.
 const line = (file) => `My message is in ${file}. Read it and respond as if I had typed it here.`
-
-// An Ask: writes the request into `cwd` and gives back the request line.
-const save = async (cwd, id, text) => {
-  const dir = path.resolve(cwd, ...FOLDER)
-  await fs.promises.mkdir(dir, { recursive: true })
-  await fs.promises.writeFile(path.resolve(dir, `${id}.md`), `${text}\n`, "utf8")
-  return line([...FOLDER, `${id}.md`].join("/"))
-}
 
 // Create app and Create plugin: the new folder already holds the user's words as
 // SPEC.md. Gives back the request line for it, or null when SPEC.md is not there
@@ -50,4 +41,4 @@ const pointAddressToSpec = async (address, cwd) => {
   return `${url.pathname}${url.search}${url.hash}`
 }
 
-module.exports = { line, save, forSpec, pointAddressToSpec }
+module.exports = { line, forSpec, pointAddressToSpec }
