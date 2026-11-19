@@ -3245,7 +3245,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         this.tabCaptionHelper = window.PinokioTabCaptionHelper.attach(term, { tracker: this.inputTracker })
 
       }
-      this.term.focus()
+      if (!window.frameElement?.hasAttribute('data-skip-startup-focus')) this.term.focus()
       this.observer = new ResizeObserver(() => {
         this.fit.fit()
         this.resizeSync.sendResize(this.term.cols, this.term.rows)

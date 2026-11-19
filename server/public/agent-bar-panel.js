@@ -820,6 +820,8 @@
     const frameUrl = settings.launchUrl || session.url;
     if (frameUrl && (settings.launchUrl || !part.frame.dataset.url)) {
       part.frame.dataset.url = frameUrl;
+      // Restoring a session must leave focus on the page that just opened.
+      part.frame.toggleAttribute('data-skip-startup-focus', settings.still === true);
       part.frame.src = frameUrl;
       embedSoon(win);
     }
@@ -902,6 +904,7 @@
     whenRunning(session, () => {
       if (!wins.has(win.key)) return;
       win.part.frame.dataset.url = session.url;
+      win.part.frame.removeAttribute('data-skip-startup-focus');
       win.part.frame.src = session.url;
       embedSoon(win);
     });
