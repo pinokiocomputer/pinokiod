@@ -17,7 +17,8 @@
 //           in the panel right away, as today.
 //   4. Sessions (Run): every send starts its own session (a `session` value on
 //      the launch link, the same thing shells already get), so nothing running
-//      is replaced. The dropdown lists this app's running agent and shell
+//      is replaced. "N running" counts every running session, here and in
+//      other places, and its list starts with this app's running agent and shell
 //      sessions, read from GET /info/shells; picking one shows it in the panel
 //      again. Opening a running session's link attaches to it, it is not re-run.
 // Nothing is removed from the page: the Ask AI and Feed buttons are hidden by
@@ -470,6 +471,8 @@
       menu.textContent = '';
       menu.hidden = !state.menu;
       menu.dataset.menu = state.menu || '';
+      // the dock's list keeps the look it has on every other page
+      menu.classList.toggle('agent-bar__menu--running', state.menu === 'running' && Boolean(everywhere()));
       if (state.menu === 'agent') {
         agentMenuRows(menu, state.tools, state.loaded, state.tool, (tool) => {
           state.tool = tool.value;
@@ -487,6 +490,9 @@
             menu.appendChild(menuRow(toolIcon(shell), shell.label, shell.description, false, () => openShell(shell)));
           });
         }
+      } else if (state.menu === 'running' && everywhere()) {
+        // the dock's list: this app's sessions first, then every other place's
+        everywhere().list(menu, { picked: leave, changed: render });
       } else if (state.menu === 'running') {
         const openKeys = panelKeys();
         menu.appendChild(el('div', 'agent-bar__menu-title', 'Running in this app'));
@@ -522,7 +528,7 @@
       input.disabled = state.busy;
       agent.show(tool, state.busy, state.menu === 'agent');
       // running sessions: a small count in the field, only when there are any
-      const count = state.sessions.length;
+      const count = everywhere() ? everywhere().count() : state.sessions.length;
       running.hidden = !(isRun && count > 0);
       running.textContent = '';
       running.append(el('span', 'agent-bar__dot'), `${count} running`);
@@ -605,8 +611,22 @@
       return toolsPromise;
     }
 
+    // The dock knows every running session, in this app and anywhere else: the
+    // count and the list are its own. Without it (the page's own panel) only
+    // this app's sessions are known, and those are what is shown.
+    function everywhere() {
+      const drawer = askDrawer();
+      return drawer && typeof drawer.count === 'function' && typeof drawer.list === 'function' ? drawer : null;
+    }
+
     function loadSessions() {
       if (!isRun || !workspaceCwd) return Promise.resolve();
+      const dock = everywhere();
+      if (dock) {
+        // its own look at what is running; the bar is told if anything changed
+        if (typeof dock.look === 'function') dock.look();
+        return loadTools();
+      }
       return Promise.all([loadTools(), fetch('/info/shells').then((res) => (res.ok ? res.json() : []))])
         .then((results) => {
           state.sessions = readSessions(results[1]);
@@ -803,16 +823,18 @@
     // a shell opened from the top bar's shell button (agent-bar-shell.js)
     window.addEventListener('pinokio:shell-opened', () => window.setTimeout(loadSessions, 1500));
     // The dock saw the running sessions change (one was stopped from its window,
-    // or ended) and hands over the list it read. Most changes are in other
-    // places: the bar is drawn again only when this app's own sessions differ,
-    // because a redraw resets a Stop that is waiting for its second click.
+    // or ended) and hands over the list it read. It says so only when what it
+    // lists has changed, so its list is drawn again each time. Without its list,
+    // most changes are in other places: the bar is drawn again only when this
+    // app's own sessions differ, because a redraw resets a Stop that is waiting
+    // for its second click.
     window.addEventListener('pinokio:sessions-changed', (event) => {
       const shells = event.detail && event.detail.shells;
       if (!isRun || !workspaceCwd || !Array.isArray(shells)) return;
       loadTools().then(() => {
         const next = readSessions(shells);
         const signature = (list) => JSON.stringify(list.map((session) => [session.key, session.startTime]));
-        if (signature(next) === signature(state.sessions)) return;
+        if (!everywhere() && signature(next) === signature(state.sessions)) return;
         state.sessions = next;
         render();
       });

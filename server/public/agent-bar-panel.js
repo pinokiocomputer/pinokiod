@@ -9,7 +9,8 @@
 //   apps, and shells opened inside an app. An app's own running scripts are not
 //   listed. Grouped by where it runs. Each row can be opened or stopped.
 // - App pages: the app's own bar (agent-bar-app.js) opens its sessions through
-//   window.PinokioAgentDock, which this file provides there.
+//   window.PinokioAgentDock, which this file provides there. Its "N running" is
+//   the same count and the same list, with the app's own sessions first.
 // - Every session you open becomes a tab along the bottom, and each can have its
 //   own window on screen. The windows sit side by side in a row above the tabs,
 //   the first against the right edge and each new one to its left (their tabs
@@ -356,8 +357,8 @@
           pruneTabs();
           renderChip();
           if (menuOpen) renderMenu();
-          // an app page's bar keeps its own count of the app's sessions: it is
-          // handed the list that was just read
+          // an app page's bar draws its own "N running": it is told, and handed
+          // the list that was just read
           window.dispatchEvent(new window.CustomEvent('pinokio:sessions-changed', { detail: { shells } }));
         }
         return true;
@@ -392,7 +393,7 @@
   let menu = null;
 
   function ensureChip() {
-    if (APP) return false; // The app's own bar has its count and list
+    if (APP) return false; // the app's own bar draws the count and the list (see offerDock)
     const top = document.querySelector('.agent-bar__top');
     const inner = document.querySelector('.agent-bar__inner');
     if (!top || !inner) return false;
@@ -438,6 +439,8 @@
   // page, when the pointer first reaches "N running" or the list is first opened.
   let appIcons = null;
   let appTitles = null;
+  // called once they are in, for a list drawn somewhere other than this file's menu
+  let iconsArrived = null;
   function loadAppIcons() {
     if (appIcons) return;
     appIcons = new Map();
@@ -450,6 +453,7 @@
           if (app && app.name && app.title) appTitles.set(app.name, app.title);
         });
         if (menuOpen) renderMenu();
+        if (iconsArrived) iconsArrived();
       })
       .catch(() => {});
   }
@@ -475,7 +479,9 @@
     return title;
   }
 
-  function rowFor(session) {
+  // `on` is given when the list is drawn in the app page's bar: `picked` closes
+  // that bar's list, `changed` draws it again.
+  function rowFor(session, on) {
     const icon = H.toolIcon({ iconSrc: session.iconSrc, iconClass: session.iconClass });
     const said = asked[session.key];
     // Two lines: what was asked (the agent's name when that is not known) with the
@@ -495,23 +501,36 @@
     );
     row.append(icon, text);
     row.addEventListener('click', () => {
-      setMenu(false);
+      if (on && on.picked) on.picked();
+      else setMenu(false);
       show(session);
     });
     // Stop on the row, shown on hover; a second click confirms
     const wrap = H.el('div', 'agent-dock__listrow');
-    const stop = stopButton('agent-dock__liststop', () => stopSession(session));
+    const stop = stopButton('agent-dock__liststop', () => stopSession(session, on && on.changed));
     wrap.append(row, stop);
     return wrap;
   }
 
   function renderMenu() {
-    menu.textContent = '';
-    const list = listed();
+    drawList(menu);
+  }
+  // The list, into `target`. On an app's page that app's own sessions come
+  // first; everything else follows as on any other page.
+  function drawList(target, on) {
+    target.textContent = '';
+    const here = APP && appCwd ? cleanPath(appCwd) : '';
+    const isHere = (session) => Boolean(here) && session.placeKind === 'app' && cleanPath(session.rootPath) === here;
+    const own = listed().filter(isHere);
+    if (own.length) {
+      target.appendChild(H.el('div', 'agent-bar__menu-title', 'This app'));
+      own.forEach((session) => target.appendChild(rowFor(session, on)));
+    }
+    const list = listed().filter((session) => !isHere(session));
     const workspaces = list.filter((session) => session.placeKind === 'workspace');
     if (workspaces.length) {
-      menu.appendChild(H.el('div', 'agent-bar__menu-title', 'Workspaces'));
-      workspaces.forEach((session) => menu.appendChild(rowFor(session)));
+      target.appendChild(H.el('div', 'agent-bar__menu-title', 'Workspaces'));
+      workspaces.forEach((session) => target.appendChild(rowFor(session, on)));
     }
     const places = [];
     list.filter((session) => session.placeKind !== 'workspace').forEach((session) => {
@@ -524,8 +543,8 @@
       place.sessions.push(session);
     });
     places.forEach((place) => {
-      menu.appendChild(placeTitle(place));
-      place.sessions.forEach((session) => menu.appendChild(rowFor(session)));
+      target.appendChild(placeTitle(place));
+      place.sessions.forEach((session) => target.appendChild(rowFor(session, on)));
     });
   }
 
@@ -1333,6 +1352,23 @@
         const session = url ? sessionAt(url) : null;
         return session ? stopButton('agent-dock__liststop', () => stopSession(session, sent)) : null;
       },
+      // "N running" in the app's bar: how many sessions are running, anywhere
+      count: () => listed().length,
+      // The list under it, drawn into the bar's own menu. `on.picked` is called
+      // when a row is chosen, `on.changed` when a session was stopped from a row.
+      list: (target, on) => {
+        if (!appIcons) {
+          // drawn once more when the apps' icons and titles are in, if it is still up
+          iconsArrived = () => {
+            iconsArrived = null;
+            if (target.isConnected && !target.hidden && target.dataset.menu === 'running') drawList(target, on);
+          };
+          loadAppIcons();
+        }
+        drawList(target, on);
+      },
+      // reads what is running again; the bar is told if it changed
+      look: () => refresh(),
       // the addresses of every session that has a window up
       openUrls: () => openTabs().map((tab) => {
         const win = wins.get(tab.key);
