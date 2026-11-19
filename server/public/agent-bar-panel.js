@@ -158,6 +158,21 @@
   };
   const openTabs = () => tabs.filter((tab) => tab.open);
   const saveTabs = () => write(STORE_TABS, tabs);
+  // On a phone a window covers the whole page, so one that came back on a new
+  // page would hide that anything changed. There it steps aside to its tab and
+  // the new page shows. Loading the same page again brings it back as it was.
+  const STORE_PAGE = `pinokio.agentBar.dock.page${paneId ? `:${paneId}` : ''}`;
+  const pageNow = () => `${window.location.pathname}${window.location.search}`;
+  const PAGE = pageNow();
+  const cameFrom = read(STORE_PAGE, '');
+  write(STORE_PAGE, PAGE);
+  // a page may rewrite its own address after loading (the home page adds its
+  // sort order): what is remembered is the address it was left at
+  window.addEventListener('pagehide', () => write(STORE_PAGE, pageNow()));
+  if (cameFrom && cameFrom !== PAGE && window.innerWidth <= 768 && tabs.some((tab) => tab.open)) {
+    tabs.forEach((tab) => { tab.open = false; });
+    saveTabs();
+  }
   // A window was docked to the side on the page before this one: keep its room
   // from the first paint, so the page does not jump when it comes back.
   if (tabs.some((tab) => tab.open && tab.docked)) root.classList.add(OPEN_CLASS, STILL_CLASS);

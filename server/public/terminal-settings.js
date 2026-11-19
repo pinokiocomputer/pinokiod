@@ -1890,7 +1890,12 @@
         }
       });
 
-      const handleSizeChange = () => {
+      const handleSizeChange = (event) => {
+        // While typing, a number that is not a size yet ("1" on the way to "14")
+        // is left as typed. Leaving the field settles it.
+        if (event.type === 'input' && !sizeInput.validity.valid) {
+          return;
+        }
         const raw = sizeInput.value.trim();
         if (!raw) {
           settings.updateFontSize(null);

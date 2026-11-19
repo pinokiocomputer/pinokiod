@@ -2404,6 +2404,120 @@ body.dark .terminal-config-menu .terminal-config-input:focus {
 .terminal-config-open .terminal-config-menu {
   display: block;
 }
+/* The parts terminal-settings-sheet.js adds. They show on a phone only. */
+.terminal-config-sheet-head,
+.terminal-config-step,
+.terminal-config-fold {
+  display: none;
+}
+.terminal-config-stepper {
+  display: contents;
+}
+/* A phone: the menu is a sheet at the bottom of the screen. (The menu is placed
+   by its own script and, in the agent panel, by the panel: the sheet's place
+   has to win over both.) */
+@media (max-width: 768px) and (pointer: coarse) {
+  html body > .terminal-config-menu.terminal-config-sheet {
+    left: 0 !important;
+    right: 0 !important;
+    top: auto !important;
+    bottom: 0 !important;
+    max-height: 85%;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    border-radius: 16px 16px 0 0;
+    border-width: 1px 0 0;
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+  }
+  .terminal-config-sheet .terminal-config-title {
+    display: none;
+  }
+  .terminal-config-sheet .terminal-config-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 14px 0 10px;
+    background: inherit;
+  }
+  .terminal-config-sheet .terminal-config-sheet-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .terminal-config-sheet .terminal-config-sheet-done,
+  .terminal-config-sheet .terminal-config-step,
+  .terminal-config-sheet .terminal-config-fold {
+    font: inherit;
+    font-size: 16px;
+    color: inherit;
+    background: transparent;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    border-radius: 8px;
+    min-height: 44px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .terminal-config-sheet .terminal-config-sheet-done {
+    padding: 0 16px;
+    font-weight: 600;
+  }
+  .terminal-config-sheet .terminal-config-label,
+  .terminal-config-sheet .terminal-config-note,
+  .terminal-config-sheet .terminal-config-help {
+    font-size: 13px;
+  }
+  /* 16px: smaller text in a field makes the phone zoom the page in on a tap */
+  .terminal-config-sheet .terminal-config-select,
+  .terminal-config-sheet .terminal-config-input {
+    font-size: 16px;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+  .terminal-config-sheet .terminal-config-stepper {
+    display: flex;
+    gap: 8px;
+  }
+  .terminal-config-sheet .terminal-config-stepper .terminal-config-input {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+  }
+  .terminal-config-sheet .terminal-config-step {
+    display: block;
+    flex: 0 0 56px;
+    font-size: 22px;
+    line-height: 1;
+  }
+  /* the theme colors are folded away until their row is pressed */
+  .terminal-config-sheet .terminal-config-fold {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+  }
+  .terminal-config-sheet .terminal-config-fold::after {
+    content: '\203A';
+    font-size: 20px;
+    transform: rotate(90deg);
+  }
+  .terminal-config-sheet .terminal-config-fold[aria-expanded='true']::after {
+    transform: rotate(-90deg);
+  }
+  .terminal-config-sheet .terminal-config-theme .terminal-config-subtitle,
+  .terminal-config-sheet .terminal-config-theme:not(.terminal-config-theme--open) .terminal-config-help,
+  .terminal-config-sheet .terminal-config-theme:not(.terminal-config-theme--open) .terminal-config-theme-grid {
+    display: none;
+  }
+  .terminal-config-sheet .terminal-config-theme-row {
+    grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr) 44px;
+  }
+  .terminal-config-sheet .terminal-config-theme-clear,
+  .terminal-config-sheet .terminal-config-reset {
+    min-height: 44px;
+  }
+}
 .terminal-keyboard-backdrop {
   position: fixed;
   inset: 0;
