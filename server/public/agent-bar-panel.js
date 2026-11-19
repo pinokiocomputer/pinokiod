@@ -648,6 +648,8 @@
     // pressed anywhere, it comes to the front (a press inside its page is seen in start)
     element.addEventListener('pointerdown', () => { if (frontKey !== key) focus(key); }, true);
     wins.set(key, win);
+    // the session's files, shown in this window (agent-bar-files.js)
+    if (window.PinokioAgentBarFiles) window.PinokioAgentBarFiles.attach(win);
     return win;
   }
 

@@ -85,6 +85,7 @@ const Setup = require("../kernel/bin/setup")
 const { createTerminalSessionHelpers } = require("./lib/terminal_session_helpers")
 const { createLauncherInstructionBootstrap } = require("./lib/launcher_instruction_bootstrap")
 const { createBrain } = require("./lib/brain")
+const { registerSessionFiles } = require("./lib/session_files")
 const { createJobs, registerJobRoutes } = require("./lib/agent_jobs")
 const RequestFile = require("../kernel/request_file")
 const { createTerminalGitResetHandler } = require("./lib/terminal_git_reset")
@@ -11902,6 +11903,7 @@ class Server {
       pluginHref: resolveUniversalLauncherPluginHref
     })
     this.app.post("/brain/ask", ex(brain.handleAsk))
+    registerSessionFiles(this.app, { kernel: this.kernel })
     registerJobRoutes(this.app, {
       jobs: createJobs({ kernel: this.kernel, ended: brain.jobEnded }),
       prepare: brain.prepareJob
