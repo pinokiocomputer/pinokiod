@@ -292,6 +292,30 @@ test('in a layout pane the keyboard is measured on the layout\'s window', async 
   assert.equal(p.input.placeholder, 'Ask Pinokio anything…')
 })
 
+test('on a phone the agent menu opens upward when the keyboard covers the room below', async (t) => {
+  // the window is 1000 tall; the agent button's lower edge is at 608
+  const hung = async (seen) => {
+    const p = await page(t, { media: [PHONE, TOUCH] })
+    p.window.visualViewport = { height: seen, offsetTop: 0, addEventListener() {} }
+    p.window.innerHeight = 1000
+    await p.focus()
+    assert.equal(p.shape(), 'screen')
+    p.root.querySelector('.agent-bar__agent').click()
+    await settle(p.window)
+    const menu = p.root.querySelector('.agent-bar__menu[data-menu="agent"]')
+    assert.equal(menu.hidden, false)
+    return menu.style
+  }
+  // no keyboard: there is room below the button
+  const down = await hung(1000)
+  assert.match(down.top, /px$/)
+  assert.equal(down.bottom, '')
+  // the keyboard covers everything under the button
+  const up = await hung(560)
+  assert.match(up.bottom, /px$/, 'it hangs above the button')
+  assert.equal(up.top, '', 'and not down under the keyboard')
+})
+
 test('a press on the box, off its buttons, puts the cursor in the text', async (t) => {
   const p = await page(t, { search: '?universal&type=ask' })
   p.window.PinokioAgentBar.open({ type: 'ask' })

@@ -387,8 +387,13 @@
       const left = Math.max(8, Math.min(edge, window.innerWidth - width - 8));
       list.style.right = 'auto';
       list.style.left = `${left - frame.left}px`;
-      const below = window.innerHeight - a.bottom - 14;
-      const above = a.top - 14;
+      // Room is counted in what can be seen: on a phone the keyboard covers the
+      // lower part of the window, and a list hung there would be under it.
+      const vv = window.visualViewport;
+      const seenTop = vv ? vv.offsetTop : 0;
+      const seenBottom = vv ? Math.min(window.innerHeight, vv.offsetTop + vv.height) : window.innerHeight;
+      const below = seenBottom - a.bottom - 14;
+      const above = a.top - seenTop - 14;
       if (below < 200 && above > below) {
         list.style.top = 'auto';
         list.style.bottom = `${frame.bottom - a.top + 6}px`;
