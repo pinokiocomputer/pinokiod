@@ -2,6 +2,7 @@
   const sidebarSelected = (typeof selected !== "undefined" && selected) ? String(selected) : "";
 %>
 <link rel="stylesheet" href="/agent-bar.css">
+<link rel="stylesheet" href="/sidebar-create.css">
 <script src="/storage-sweep.js"></script>
 <script src="/agent-bar.js" data-agent-bar="true"></script>
 <link rel="stylesheet" href="/agent-bar-files.css">
@@ -20,6 +21,7 @@
 <aside class="main-sidebar" id="main-sidebar" aria-label="Primary navigation">
   <nav class="main-sidebar-nav" aria-label="Pinokio navigation">
     <div class='main-sidebar-section main-sidebar-section-actions' aria-label="Actions">
+      <a class='tab main-sidebar-create <%= sidebarSelected === 'create' ? 'selected' : '' %>' id='create' href="/home?mode=create"<% if (sidebarSelected === 'create') { %> aria-current="page"<% } %>><i class="fa-solid fa-plus main-sidebar-action-icon"></i><div class='caption'>Create</div></a>
       <a class='tab main-sidebar-action <%= sidebarSelected === 'home' ? 'selected' : '' %>' id='home' href="/home"<% if (sidebarSelected === 'home') { %> aria-current="page"<% } %>><i class="fa-solid fa-layer-group main-sidebar-action-icon"></i><div class='caption'>My Apps</div></a>
       <a class='tab main-sidebar-action <%= sidebarSelected === 'explore' ? 'selected' : '' %>' id='explore' href="/home?mode=explore"<% if (sidebarSelected === 'explore') { %> aria-current="page"<% } %>><i class="fa-solid fa-globe main-sidebar-action-icon"></i><div class='caption'>Explore</div></a>
       <details class="universal-create-menu">

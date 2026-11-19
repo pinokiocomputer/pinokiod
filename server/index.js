@@ -86,6 +86,7 @@ const { createTerminalSessionHelpers } = require("./lib/terminal_session_helpers
 const { createLauncherInstructionBootstrap } = require("./lib/launcher_instruction_bootstrap")
 const { createBrain } = require("./lib/brain")
 const { registerSessionFiles } = require("./lib/session_files")
+const { createPageUrl } = require("./lib/create_page_url")
 const { createJobs, registerJobRoutes } = require("./lib/agent_jobs")
 const RequestFile = require("../kernel/request_file")
 const { createTerminalGitResetHandler } = require("./lib/terminal_git_reset")
@@ -3208,15 +3209,17 @@ class Server {
         throw error
       }
     }
-    if (pathComponents.length === 0 && req.query.mode === "explore") {
+    if (pathComponents.length === 0 && (req.query.mode === "explore" || req.query.mode === "create")) {
+      const createPage = req.query.mode === "create"
       const peerAccess = await this.composePeerAccessPayload()
       let list = this.getPeers()
       res.render("explore", {
         current_host: this.kernel.peer.host,
         ...peerAccess,
         list,
-        discover_dark: this.discover_dark,
-        discover_light: this.discover_light,
+        discover_dark: createPage ? createPageUrl(this.discover_dark) : this.discover_dark,
+        discover_light: createPage ? createPageUrl(this.discover_light) : this.discover_light,
+        sidebar_selected: createPage ? "create" : "explore",
         portal: this.portal,
         version: this.version,
         schema: this.kernel.schema,

@@ -181,7 +181,7 @@ body.dark .explore-url {
 <% } else { %>
   <iframe name="pinokio-explore" src="<%=discover_light%>" <%=agent === "electron" ? "no-referrer" : ""%> allow="fullscreen *;" allowfullscreen></iframe>
 <% } %>
-<%- include('partials/main_sidebar', { selected: 'explore' }) %>
+<%- include('partials/main_sidebar', { selected: typeof sidebar_selected === 'string' ? sidebar_selected : 'explore' }) %>
 </main>
 <link href="/xterm.min.css" rel="stylesheet" />
 <link href="/css/fontawesome.min.css" rel="stylesheet">
@@ -192,6 +192,7 @@ body.dark .explore-url {
   <link href="/electron.css" rel="stylesheet"/>
 <% } %>
 <script src="/common.js"></script>
+<script src="/explore-create-handoff.js"></script>
 <script>
 /*
 document.querySelector("form").addEventListener("submit", (e) => {

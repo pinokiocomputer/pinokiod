@@ -1,0 +1,23 @@
+/* The sidebar's Create entry: the first row, drawn as a button. It has a
+   hairline border and no fill, its plus and label are centred, and it sits 4px
+   above My Apps (3px here plus the section's 1px row gap). Its icon and text
+   are the sidebar's own at full strength; no colour is added. Selected, it
+   gets the fill and bold text every selected row gets. */
+body.main-sidebar-page aside.main-sidebar .tab.main-sidebar-create,
+aside.main-sidebar .tab.main-sidebar-create {
+  display: flex !important;
+  justify-content: center;
+  margin-bottom: 3px;
+  border: 1px solid rgba(15, 23, 42, 0.11) !important;
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+  color: var(--pinokio-sidebar-tab-active-color) !important;
+}
+body.dark.main-sidebar-page aside.main-sidebar .tab.main-sidebar-create,
+body.dark aside.main-sidebar .tab.main-sidebar-create {
+  border-color: rgba(255, 255, 255, 0.13) !important;
+}
+body.main-sidebar-page aside.main-sidebar .tab.main-sidebar-create i,
+aside.main-sidebar .tab.main-sidebar-create i {
+  color: var(--pinokio-sidebar-icon-active) !important;
+}
