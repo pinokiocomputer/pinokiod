@@ -240,6 +240,84 @@ test('on a phone it is the full screen, with a close button and the back gesture
   assert.equal(p.shape(), '')
 })
 
+test('with the large face and no cursor in the text, the empty text says where to type', async (t) => {
+  const p = await page(t, { search: '?universal&type=ask' })
+  assert.equal(p.window.PinokioAgentBar.open({ type: 'ask' }), true)
+  await settle(p.window)
+  assert.equal(p.shape(), 'centre')
+  assert.equal(p.input.placeholder, '', 'the cursor is there')
+  p.input.blur()
+  await settle(p.window)
+  assert.equal(p.shape(), 'centre')
+  assert.equal(p.input.placeholder, 'Ask Pinokio anything…')
+  await p.focus()
+  assert.equal(p.input.placeholder, '')
+})
+
+test('on a phone the cursor counts only with the keyboard up', async (t) => {
+  const p = await page(t, { media: [PHONE, TOUCH] })
+  // the keyboard takes part of the screen, or none of it
+  const vv = { height: 400, offsetTop: 0, addEventListener() {} }
+  p.window.visualViewport = vv
+  p.window.innerHeight = 800
+  await p.focus()
+  assert.equal(p.shape(), 'screen')
+  assert.equal(p.input.placeholder, '')
+  // put away: the cursor is still in the text as far as the page knows
+  vv.height = 800
+  p.window.dispatchEvent(new p.window.Event('resize'))
+  await settle(p.window)
+  assert.equal(p.document.activeElement, p.input)
+  assert.equal(p.input.placeholder, 'Ask Pinokio anything…')
+  // a mode whose line at rest is its greeting does not say it twice
+  await p.mode(1)
+  assert.equal(p.root.querySelector('.agent-compose__greet').textContent, 'What should this app do?')
+  assert.equal(p.input.placeholder, 'Type here…')
+})
+
+test('in a layout pane the keyboard is measured on the layout\'s window', async (t) => {
+  const p = await page(t, { media: [PHONE, TOUCH] })
+  // the pane is cut to what the keyboard leaves: its own sizes show no keyboard
+  p.window.visualViewport = { height: 400, offsetTop: 0, addEventListener() {} }
+  p.window.innerHeight = 400
+  const layout = { innerHeight: 800, visualViewport: { height: 400 } }
+  Object.defineProperty(p.window, 'frameElement', { value: {}, configurable: true })
+  Object.defineProperty(p.window, 'parent', { value: layout, configurable: true })
+  await p.focus()
+  assert.equal(p.shape(), 'screen')
+  assert.equal(p.input.placeholder, '', 'the cursor is there')
+  layout.visualViewport.height = 800
+  p.window.dispatchEvent(new p.window.Event('resize'))
+  await settle(p.window)
+  assert.equal(p.input.placeholder, 'Ask Pinokio anything…')
+})
+
+test('a press on the box, off its buttons, puts the cursor in the text', async (t) => {
+  const p = await page(t, { search: '?universal&type=ask' })
+  p.window.PinokioAgentBar.open({ type: 'ask' })
+  await settle(p.window)
+  p.input.blur()
+  await settle(p.window)
+  assert.notEqual(p.document.activeElement, p.input)
+  const greet = p.root.querySelector('.agent-compose__greet')
+  const down = new p.window.Event('pointerdown', { bubbles: true, cancelable: true })
+  greet.dispatchEvent(down)
+  assert.equal(down.defaultPrevented, true, 'the press does not take the cursor away')
+  greet.click()
+  await settle(p.window)
+  assert.equal(p.document.activeElement, p.input)
+  assert.equal(p.shape(), 'centre')
+  // a message keeps its own press too: its words can be selected
+  const onNote = new p.window.Event('pointerdown', { bubbles: true, cancelable: true })
+  p.root.querySelector('.agent-bar__note').dispatchEvent(onNote)
+  assert.equal(onNote.defaultPrevented, false)
+  // a button of the box keeps its own press
+  p.input.blur()
+  p.root.querySelector('.agent-bar__scope').click()
+  await settle(p.window)
+  assert.equal(p.root.querySelector('.agent-bar__menu').hidden, false)
+})
+
 test('on a phone the bar at rest is one button: the mark opens the view, not the mode menu', async (t) => {
   const p = await page(t, { media: [PHONE, TOUCH] })
   p.root.querySelector('.agent-bar__scope').click()

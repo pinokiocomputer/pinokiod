@@ -85,6 +85,18 @@ test('with the keyboard up, the visible part is what is left above it', (t) => {
   assert.deepEqual(page.measured(), { height: '812px', top: '0px' })
 })
 
+test('the outer layout defers its keyboard resize until a terminal tap finishes', (t) => {
+  const viewport = fullWindow()
+  const page = shell(t, viewport)
+  const finishTap = page.window.PinokioLayoutViewport.hold()
+  Object.assign(viewport, { height: 470, pageTop: 40 })
+  page.resize()
+  assert.deepEqual(page.measured(), { height: '812px', top: '0px' })
+
+  finishTap()
+  assert.deepEqual(page.measured(), { height: '470px', top: '40px' })
+})
+
 test('when the browser slides the page up under the keyboard, the panes follow', (t) => {
   const viewport = fullWindow()
   const page = shell(t, viewport)

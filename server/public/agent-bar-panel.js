@@ -40,6 +40,7 @@
   const STORE_ASKED = 'pinokio.agentBar.panel.asked';
   const OPEN_CLASS = 'agent-bar-panel-open';
   const STILL_CLASS = 'agent-bar-panel-still';
+  const KEYBOARD_INSET = '--agent-dock-keyboard';
   // how long a session that was just started may take to show up as running
   const START_GRACE_MS = 20000;
   const REFRESH_MS = 5000;
@@ -988,6 +989,41 @@
       right: 0 !important;
     }
   `;
+  function keepTerminalTapInFrame(panel, doc) {
+    let releaseTimer = null;
+    let releaseLayout;
+    const releaseInset = () => {
+      if (releaseTimer === null) return;
+      window.clearTimeout(releaseTimer);
+      releaseTimer = null;
+      panel.style.removeProperty(KEYBOARD_INSET);
+      releaseLayout?.();
+      releaseLayout = null;
+    };
+    doc.addEventListener('pointerdown', (event) => {
+      if (!narrow() || !event.isPrimary || (event.pointerType !== 'touch' && event.pointerType !== 'pen')
+        || !event.target.closest?.('#terminal')) return;
+      // Focusing the terminal on touch-down can open the keyboard before Safari
+      // sends the tap's mouse events. Keep the iframe under that tap until it ends.
+      if (releaseTimer === null) {
+        panel.style.setProperty(KEYBOARD_INSET, root.style.getPropertyValue(KEYBOARD_INSET) || '0px');
+        if (window.frameElement) releaseLayout = window.parent.PinokioLayoutViewport?.hold();
+      }
+      // Recover if the browser never sends a click or cancellation.
+      window.clearTimeout(releaseTimer);
+      releaseTimer = window.setTimeout(releaseInset, 1000);
+    }, true);
+    doc.addEventListener('click', () => {
+      const timer = releaseTimer;
+      if (timer === null) return;
+      window.requestAnimationFrame(() => {
+        if (releaseTimer === timer) releaseInset();
+      });
+    }, true);
+    doc.addEventListener('pointercancel', releaseInset, true);
+    doc.defaultView.addEventListener('pagehide', releaseInset);
+  }
+
   function embed(win) {
     let doc = null;
     try {
@@ -1002,6 +1038,7 @@
       style.textContent = EMBED_STYLE;
       doc.head.appendChild(style);
       doc.documentElement.classList.add('pinokio-dock-embed');
+      if (window.visualViewport) keepTerminalTapInFrame(win.element, doc);
     }
     watchTerminal(win, doc);
     return doc;
@@ -1891,7 +1928,7 @@
     if (vv) {
       const syncKeyboard = () => {
         const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-        root.style.setProperty('--agent-dock-keyboard', `${covered}px`);
+        root.style.setProperty(KEYBOARD_INSET, `${covered}px`);
       };
       vv.addEventListener('resize', syncKeyboard);
       vv.addEventListener('scroll', syncKeyboard);

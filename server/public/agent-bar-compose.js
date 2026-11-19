@@ -15,8 +15,9 @@
 // Each bar still decides everything it decides today: the modes, the folder
 // names, what is sent. It draws itself again on every change and writes what it
 // shows on .agent-bar (data-item, data-engaged, data-busy). This file watches
-// that and lays the same parts out again. From a bar's own script it uses two
-// things only: leave() and tool(), on PinokioAgentBar or PinokioAgentBarApp.
+// that and lays the same parts out again. From a bar's own script it uses
+// leave() and tool(), on PinokioAgentBar or PinokioAgentBarApp, and the home
+// bar's hint().
 (function (window, document) {
   'use strict';
   if (window.PinokioAgentCompose) return;
@@ -47,6 +48,9 @@
     download: 'What should we download?',
   };
   const LINK_GREETING = 'Ready when you are';
+  // said in the empty text while the cursor is not in it, where the bar's own
+  // line would repeat the greeting
+  const TYPE_HERE = 'Type here…';
   // the starter text agent-bar.js gives Create plugin (PLUGIN_PROMPT_SEED there)
   const PLUGIN_SEED = 'A Pinokio plugin for: ';
   // The face: the filled mark the mode chip has at rest, and the same character
@@ -314,12 +318,30 @@
     // to paste, so Download keeps its own placeholder.
     // On an app's page the greeting is the bar's own line, which names the app.
     const greetingNow = () => (isApp ? restPlaceholder.replace(/…$/, '') : (GREETINGS[item()] || ''));
+    // Under the large face the blinking cursor is all that marks the empty text
+    // as a place to type. Where there is none, the text says so itself, in the
+    // bar's own line at rest. A phone only shows the cursor with its keyboard:
+    // the view can be open with the keyboard down (a link that was followed
+    // without a tap, or the keyboard put away).
+    // (A page in a layout pane is itself cut to what the keyboard leaves, so the
+    // keyboard is measured on the layout's window.)
+    function keyboardUp() {
+      const win = window.frameElement ? window.parent : window;
+      const vv = win.visualViewport;
+      return !vv || win.innerHeight - vv.height > 120;
+    }
+    const cursorShown = () => document.activeElement === input && (!isTouch() || keyboardUp());
+    function hintNow() {
+      if (cursorShown()) return '';
+      const rest = isApp ? restPlaceholder : (typeof host.hint === 'function' ? host.hint() : '');
+      return rest.replace(/…$/, '') === greet.textContent ? TYPE_HERE : rest;
+    }
     function words() {
       const large = shape === 'centre' || (shape === 'screen' && roomy);
       const greeting = greetingNow();
       greet.textContent = shape === 'centre' ? LINK_GREETING : greeting;
-      if (isApp) input.placeholder = shape && large ? '' : restPlaceholder;
-      else if (shape && !isDownload()) input.placeholder = large ? '' : greeting;
+      if (isApp) input.placeholder = shape && large ? hintNow() : restPlaceholder;
+      else if (shape && !isDownload()) input.placeholder = large ? hintNow() : greeting;
       // what the on-screen keyboard prints on its Return key
       input.enterKeyHint = isDownload() ? 'go' : (isTouch() ? 'enter' : 'send');
       nameInputs.forEach((nameInput) => { nameInput.enterKeyHint = 'go'; });
@@ -578,6 +600,28 @@
     inner.addEventListener('pointerdown', (event) => {
       if (shape && event.target.closest && event.target.closest(KEEPS_CURSOR)) event.preventDefault();
     });
+
+    // A press on the box itself, anywhere that is not a button, a list, a
+    // message (whose words can be selected) or a field of its own, is a press on
+    // the text: the cursor stays in it, or goes to it. (A phone that refused the
+    // cursor its keyboard gives it on a tap, and only to a field that takes the
+    // cursor anew.)
+    const OWN_PRESS = 'button, a, input, textarea, select, label, .agent-bar__menu, .agent-bar__files, .agent-bar__note';
+    const onBox = (event) => Boolean(shape) && Boolean(event.target.closest)
+      && field.contains(event.target) && !event.target.closest(OWN_PRESS);
+    inner.addEventListener('pointerdown', (event) => {
+      if (onBox(event)) event.preventDefault();
+    });
+    inner.addEventListener('click', (event) => {
+      if (!onBox(event) || input.disabled) return;
+      if (document.activeElement === input && !cursorShown()) input.blur();
+      input.focus();
+    });
+    // (after the bar has drawn itself: leaving the bar takes the cursor out too,
+    // and the bar at rest has its own line)
+    const cursorMoved = () => window.setTimeout(() => { if (shape) words(); }, 0);
+    input.addEventListener('focus', cursorMoved);
+    input.addEventListener('blur', cursorMoved);
 
     input.addEventListener('input', listen);
     nameInputs.forEach((nameInput) => nameInput.addEventListener('input', listen));

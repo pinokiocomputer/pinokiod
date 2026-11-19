@@ -137,7 +137,9 @@
       const root = document.documentElement;
       let lastViewportHeight = null;
       let lastViewportTop = null;
+      const viewportHolds = new Set();
       const updateViewportHeight = () => {
+        if (viewportHolds.size) return;
         const viewport = window.visualViewport;
         // Pinch-zoomed in: the visible part is then a magnified piece of the page,
         // not what a keyboard leaves free. The panes fill the window, as they do
@@ -170,6 +172,17 @@
         window.dispatchEvent(new CustomEvent('pinokio:viewport-change', {
           detail: { height: roundedHeight },
         }));
+      };
+
+      // The Agent Bar in a pane protects its terminal tap from both levels of resize.
+      window.PinokioLayoutViewport = {
+        hold() {
+          const token = {};
+          viewportHolds.add(token);
+          return () => {
+            if (viewportHolds.delete(token) && !viewportHolds.size) updateViewportHeight();
+          };
+        },
       };
 
       const resizeEvents = ['resize', 'orientationchange'];

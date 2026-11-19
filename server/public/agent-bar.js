@@ -981,9 +981,11 @@
       state.menu = null;
       render();
     };
-    // for the compose view (agent-bar-compose.js): leave the bar; the chosen agent
+    // for the compose view (agent-bar-compose.js): leave the bar; the chosen agent;
+    // what the empty text says at rest
     api.leave = leave;
     api.tool = selectedTool;
+    api.hint = () => ITEMS[state.item].placeholder;
 
     function toggleMenu(which) {
       if (state.busy) return;
