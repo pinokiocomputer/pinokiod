@@ -15,7 +15,6 @@ function basePlugin(overrides = {}) {
     icon: "fa-solid fa-terminal",
     pluginPath: "/plugin/demo/pinokio.js",
     extraParams: [],
-    defaultCwd: "",
     hasInstall: true,
     hasUpdate: true,
     hasUninstall: true,

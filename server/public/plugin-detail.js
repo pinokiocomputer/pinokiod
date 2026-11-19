@@ -300,9 +300,6 @@
     if (!normalizedPath) return null;
     const encodedPath = normalizedPath.split("/").map((segment) => encodeURIComponent(segment)).join("/");
     const params = new URLSearchParams();
-    if (plugin.defaultCwd) {
-      params.set("cwd", plugin.defaultCwd);
-    }
     params.set("__pinokio_event_panel", "1");
     params.set("ts", String(Date.now()));
     return `/action/${encodeURIComponent(actionType)}/${encodedPath}?${params.toString()}`;

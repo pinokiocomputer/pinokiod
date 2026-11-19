@@ -6084,150 +6084,6 @@ class Server {
     }
     return shellOptions
   }
-  normalizeBundledPluginSpec(value) {
-    if (this.appRegistry && typeof this.appRegistry.normalizeRelativeScriptPath === "function") {
-      return this.appRegistry.normalizeRelativeScriptPath(value)
-    }
-    if (typeof value !== "string") {
-      return ""
-    }
-    const trimmed = value.trim()
-    if (!trimmed) {
-      return ""
-    }
-    const normalized = path.posix.normalize(trimmed.replace(/\\/g, "/"))
-    if (!normalized || normalized === "." || normalized.startsWith("../") || normalized.startsWith("/")) {
-      return ""
-    }
-    return normalized
-  }
-  isValidBundledPluginConfig(pluginConfig) {
-    return PluginSources.isValidPluginConfig(pluginConfig)
-  }
-  isPathInsideRootForBundledPlugin(candidatePath, rootPath) {
-    const relative = path.relative(rootPath, candidatePath)
-    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))
-  }
-  async getBundledPluginAppDescriptor(appName, metaOverride) {
-    if (typeof appName !== "string" || !appName.trim()) {
-      return null
-    }
-    const workspacePath = this.kernel.path("api", appName)
-    let meta = metaOverride
-    if (!meta) {
-      try {
-        meta = await this.kernel.api.meta(appName)
-      } catch (metaError) {
-        console.warn("Failed to load app metadata for bundled plugins", appName, metaError)
-        meta = null
-      }
-    }
-    const launcherPath = meta && meta.path ? meta.path : workspacePath
-    return {
-      name: appName,
-      title: meta && meta.title ? meta.title : appName,
-      description: meta && meta.description ? meta.description : "",
-      icon: meta && meta.icon ? meta.icon : "/pinokio-black.png",
-      workspacePath,
-      launcherPath,
-      meta: meta || {
-        title: appName,
-        description: "",
-        icon: "/pinokio-black.png",
-        path: launcherPath
-      }
-    }
-  }
-  async getBundledPluginMenuItems(appDescriptor) {
-    if (!appDescriptor || !appDescriptor.meta) {
-      return []
-    }
-    const pluginSpecs = Array.isArray(appDescriptor.meta.plugins) ? appDescriptor.meta.plugins : []
-    if (pluginSpecs.length === 0) {
-      return []
-    }
-
-    const bundledMenu = []
-    for (const pluginSpec of pluginSpecs) {
-      const normalizedSpec = this.normalizeBundledPluginSpec(pluginSpec)
-      if (!normalizedSpec || path.posix.basename(normalizedSpec) !== "pinokio.js") {
-        continue
-      }
-      const pluginAbsolutePath = path.resolve(appDescriptor.launcherPath, normalizedSpec)
-      if (!this.isPathInsideRootForBundledPlugin(pluginAbsolutePath, appDescriptor.launcherPath)) {
-        continue
-      }
-
-      let pluginConfig
-      try {
-        pluginConfig = (await this.kernel.loader.load(pluginAbsolutePath)).resolved
-      } catch (pluginLoadError) {
-        console.warn("Failed to load bundled plugin", pluginAbsolutePath, pluginLoadError)
-        continue
-      }
-      if (!this.isValidBundledPluginConfig(pluginConfig)) {
-        continue
-      }
-
-      const pluginRelativePath = path.relative(appDescriptor.workspacePath, pluginAbsolutePath).split(path.sep).join("/")
-      const menuItem = {
-        ...safeStructuredClone(pluginConfig),
-        href: `/run/api/${appDescriptor.name}/${pluginRelativePath}`,
-        src: `/api/${appDescriptor.name}/${pluginRelativePath}`,
-        ownerApp: {
-          name: appDescriptor.name,
-          title: appDescriptor.title,
-          cwd: appDescriptor.workspacePath
-        },
-        defaultCwd: appDescriptor.workspacePath
-      }
-      if (typeof menuItem.text !== "string" || !menuItem.text.trim()) {
-        if (typeof menuItem.title === "string" && menuItem.title.trim()) {
-          menuItem.text = menuItem.title.trim()
-        } else {
-          menuItem.text = path.posix.basename(path.posix.dirname(normalizedSpec))
-        }
-      }
-      if (typeof pluginConfig.icon === "string" && pluginConfig.icon.trim()) {
-        const iconAbsolutePath = path.resolve(path.dirname(pluginAbsolutePath), pluginConfig.icon)
-        if (this.isPathInsideRootForBundledPlugin(iconAbsolutePath, appDescriptor.workspacePath)) {
-          const iconRelativePath = path.relative(appDescriptor.workspacePath, iconAbsolutePath).split(path.sep).join("/")
-          menuItem.image = `/api/${appDescriptor.name}/${iconRelativePath}?raw=true`
-        }
-      }
-      bundledMenu.push(menuItem)
-    }
-    return bundledMenu
-  }
-  async getBundledPluginMenuForApp(appName) {
-    const appDescriptor = await this.getBundledPluginAppDescriptor(appName)
-    return this.getBundledPluginMenuItems(appDescriptor)
-  }
-  async getBundledPluginMenu() {
-    let apps = []
-    try {
-      apps = await this.kernel.api.listApps()
-    } catch (error) {
-      console.warn("Failed to enumerate apps for bundled plugins", error)
-      return []
-    }
-
-    const bundledMenu = []
-    for (const app of apps) {
-      const appDescriptor = {
-        name: app.name,
-        title: app.title,
-        description: app.description,
-        icon: app.icon,
-        workspacePath: app.workspace_path,
-        launcherPath: app.launcher_path,
-        meta: app.meta
-      }
-      const menuItems = await this.getBundledPluginMenuItems(appDescriptor)
-      bundledMenu.push(...menuItems)
-    }
-    return bundledMenu
-  }
   async getPluginGlobal(req, config, terminal, filepath) {
 //    if (!this.kernel.plugin.config) {
 //      await this.kernel.plugin.init()
@@ -6237,9 +6093,8 @@ class Server {
       c.menu = []
     }
     try {
-      const bundledMenu = await this.getBundledPluginMenu()
       let menu = safeStructuredClone(terminal.menu || [])
-      c.menu = c.menu.concat(bundledMenu, menu)
+      c.menu = c.menu.concat(menu)
       let info = new Info(this.kernel)
       info.cwd = () => {
         return filepath
@@ -6282,8 +6137,7 @@ class Server {
     try {
       let filepath = this.kernel.path("api", name)
       let terminal = await this.terminals(filepath)
-      const bundledMenu = await this.getBundledPluginMenu()
-      c.menu = c.menu.concat(bundledMenu, terminal.menu)
+      c.menu = c.menu.concat(terminal.menu)
       let menu = c.menu.map((item) => {
         return {
           params: {
@@ -7664,7 +7518,6 @@ class Server {
         ? trimmed
         : `${trimmed.replace(/\/+$/, "")}/pinokio.js`
     }
-    const loadBundledPluginMenu = async () => this.getBundledPluginMenu()
     const evaluatePluginInstalled = async (pluginItem) => {
       if (!PluginSources.isInstalledCheck(pluginItem && pluginItem.installed)) {
         return null
@@ -7737,14 +7590,6 @@ class Server {
         pluginPath: normalizedPluginPath,
         pluginKey: normalizePluginLookupKey(normalizedPluginPath),
         extraParams,
-        defaultCwd: typeof pluginItem?.defaultCwd === "string" ? pluginItem.defaultCwd : "",
-        ownerApp: pluginItem && pluginItem.ownerApp && typeof pluginItem.ownerApp === "object"
-          ? {
-            name: typeof pluginItem.ownerApp.name === "string" ? pluginItem.ownerApp.name : "",
-            title: typeof pluginItem.ownerApp.title === "string" ? pluginItem.ownerApp.title : "",
-            cwd: typeof pluginItem.ownerApp.cwd === "string" ? pluginItem.ownerApp.cwd : "",
-          }
-          : null,
         hasInstall: PluginSources.isAction(pluginItem?.install),
         hasUninstall: PluginSources.isAction(pluginItem?.uninstall),
         hasUpdate: PluginSources.isAction(pluginItem?.update),
@@ -7772,14 +7617,7 @@ class Server {
       } catch (err) {
         console.warn("Failed to initialize plugins", err)
       }
-      let bundledPluginMenu = []
-      try {
-        bundledPluginMenu = await loadBundledPluginMenu()
-      } catch (bundledError) {
-        console.warn("Failed to load bundled plugins", bundledError)
-      }
-      const mergedPluginMenu = pluginMenu.concat(bundledPluginMenu)
-      return Promise.all(mergedPluginMenu.map((pluginItem, index) => serializePluginMenuItem(pluginItem, index)))
+      return Promise.all(pluginMenu.map((pluginItem, index) => serializePluginMenuItem(pluginItem, index)))
     }
     const buildPluginCategories = (plugins) => {
       const buckets = { ide: [], cli: [] }
@@ -7903,8 +7741,6 @@ class Server {
         pluginPath: normalizedPluginPath,
         pluginKey: normalizePluginLookupKey(normalizedPluginPath),
         extraParams: [],
-        defaultCwd: "",
-        ownerApp: null,
         hasInstall: !!context.hasInstall,
         hasUninstall: !!context.hasUninstall,
         hasUpdate: !!context.hasUpdate,

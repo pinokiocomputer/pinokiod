@@ -121,21 +121,6 @@ function createContentValidationService({ kernel }) {
     return PluginSources.normalizePluginPath(value)
   }
 
-  const normalizeBundledPluginSpec = (value) => {
-    if (typeof value !== "string") {
-      return ""
-    }
-    const trimmed = value.trim()
-    if (!trimmed) {
-      return ""
-    }
-    const normalized = path.posix.normalize(trimmed.replace(/\\/g, "/"))
-    if (!normalized || normalized === "." || normalized.startsWith("../") || normalized.startsWith("/")) {
-      return ""
-    }
-    return normalized
-  }
-
   const buildPluginContext = ({ normalizedPath, absolutePath, config }) => {
     const pluginDir = path.dirname(absolutePath)
     const title = config && typeof config.title === "string" && config.title.trim()
@@ -402,26 +387,6 @@ function createContentValidationService({ kernel }) {
           'Change the path to `api`, or remove the path field.',
           { file: appJson.exists ? appJsonPath : launcherScriptPath }
         ))
-      }
-      if ("plugins" in merged) {
-        if (!Array.isArray(merged.plugins)) {
-          errors.push(buildError(
-            "App plugins must be declared as an array.",
-            "Set `plugins` to an array of relative pinokio.js paths.",
-            { file: launcherScriptPath }
-          ))
-        } else {
-          merged.plugins.forEach((pluginSpec, index) => {
-            const normalizedSpec = normalizeBundledPluginSpec(pluginSpec)
-            if (!normalizedSpec || path.posix.basename(normalizedSpec) !== "pinokio.js") {
-              errors.push(buildError(
-                `plugins[${index}] must point to a relative pinokio.js file.`,
-                "Use entries like `plugins/no-gateway/pinokio.js`.",
-                { file: launcherScriptPath }
-              ))
-            }
-          })
-        }
       }
     }
 
