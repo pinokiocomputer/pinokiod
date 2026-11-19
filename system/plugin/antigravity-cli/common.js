@@ -136,12 +136,29 @@ function runSteps(kernel, info, context, options = {}) {
   }]
 }
 
+// The same agent's one-off command: it does the request, prints its answer and
+// ends. It is started with permission to act, since nobody is there to give it.
+function jobSteps(kernel, info, context) {
+  return [{
+    method: "shell.run",
+    params: {
+      conda: { skip: true },
+      message: {
+        _: [binaryPath(kernel, currentPlatform(kernel)), "--dangerously-skip-permissions"],
+        print: promptFor(context)
+      },
+      path: workspaceFor(context, kernel),
+    }
+  }]
+}
+
 module.exports = {
   binaryPath,
   installDir,
   installed,
   installerPath,
   installSteps,
+  jobSteps,
   metadataPath,
   pluginDetailHref,
   runSteps,

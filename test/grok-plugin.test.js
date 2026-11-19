@@ -77,3 +77,21 @@ test("Grok Build Auto shares the base wrapper and enables always-approve", () =>
 
   assert.equal(grok.run.every((step) => !step.params.message._.includes("--always-approve")), true)
 })
+
+test("both Grok plugins have a job: the single-turn command, with the request and the folder", () => {
+  for (const plugin of [grok, grokAuto]) {
+    assert.equal(plugin.job.length, 2)
+    for (const step of plugin.job) {
+      assert.equal(step.method, "shell.run")
+      assert.deepEqual(step.params.message, {
+        _: ["npx", "-y", "@xai-official/grok@latest", "--always-approve", "--single", "{{args.prompt}}"]
+      })
+      assert.equal(step.params.path, "{{args.cwd}}")
+      assert.equal("input" in step.params, false, "nobody is there to type")
+    }
+    assert.match(plugin.job[0].when, /=== 'win32'/)
+    assert.equal(plugin.job[0].params.shell, "bash")
+    assert.match(plugin.job[1].when, /!== 'win32'/)
+    assert.equal("shell" in plugin.job[1].params, false)
+  }
+})

@@ -10,4 +10,5 @@ module.exports = {
   uninstall: antigravity.uninstallSteps,
   installed: antigravity.installed,
   run: antigravity.runSteps,
+  job: antigravity.jobSteps,
 }

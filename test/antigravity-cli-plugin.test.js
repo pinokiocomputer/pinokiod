@@ -192,6 +192,39 @@ test("Antigravity CLI Auto adds the current permission-skip flag", async () => {
   }
 })
 
+test("both Antigravity CLI plugins have a job: the one-off command, with the request and the folder", async () => {
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), "pinokio-antigravity-job-"))
+  try {
+    const kernel = createKernel(root)
+    const args = { cwd: "/tmp/workspace", prompt: "My message is in jobs/j1/request.md." }
+
+    const [plain] = antigravityCli.job(kernel, {}, { args, input: {} })
+    assert.equal(plain.method, "shell.run")
+    assert.deepEqual(plain.params.message, {
+      _: [antigravityCommon.binaryPath(kernel, "darwin"), "--dangerously-skip-permissions"],
+      print: args.prompt,
+    })
+    assert.equal(plain.params.path, "/tmp/workspace")
+    assert.equal("input" in plain.params, false, "nobody is there to type")
+
+    const template = new Template()
+    await template.init({})
+    assert.equal(antigravityCliAuto.job.length, 1)
+    const [step] = antigravityCliAuto.job
+    for (const platform of ["darwin", "win32"]) {
+      const params = template.render(step.params, { platform, kernel, args, input: {} })
+      assert.deepEqual(params.message, {
+        _: [path.join(root, "plugin", "antigravity-cli-auto", "runtime", platform === "win32" ? "agy.exe" : "agy"), "--dangerously-skip-permissions"],
+        print: args.prompt,
+      })
+      assert.equal(params.path, "/tmp/workspace")
+      assert.equal("input" in params, false)
+    }
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
 test("Antigravity CLI run asks for Pinokio install when managed binary is missing", async () => {
   const root = await fsp.mkdtemp(path.join(os.tmpdir(), "pinokio-antigravity-missing-"))
   try {

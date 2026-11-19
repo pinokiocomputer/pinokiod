@@ -47,5 +47,18 @@ module.exports = {
       buffer: 1024,
       input: true
     }
+  }],
+  // The same agent's one-off command: it does the request, prints its answer and
+  // ends. It is started with permission to act, since nobody is there to give it.
+  job: [{
+    method: "shell.run",
+    params: {
+      conda,
+      message: {
+        _: [agy, "--dangerously-skip-permissions"],
+        print: "{{args.prompt}}"
+      },
+      path: "{{args.cwd}}"
+    }
   }]
 }
