@@ -436,11 +436,32 @@ html .agent-bar.agent-compose[data-compose="centre"] .agent-compose__bg {
 .agent-bar[data-compose="centre"] .agent-compose__greet {
   display: block;
 }
+/* A link's text is often long (a template's address and answers), so it is set
+   a step smaller than typed text, and the greeting with it. */
 html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__input {
   min-height: 82px;
   padding: 2px 4px;
-  font-size: 18px;
-  line-height: 26px;
+  font-size: 15px;
+  line-height: 22px;
+}
+.agent-bar[data-compose="centre"] .agent-compose__greet {
+  font-size: 15px;
+  line-height: 22px;
+}
+/* Dark theme: the open view's face is filled off-white with dark features, so
+   it is the same light-faced character as on the light theme and as the mark
+   at rest, not white lines around a dark face. While working it is the
+   outlined face again: the line that runs around the head needs the outline to
+   run on. */
+body.dark .agent-bar[data-compose] .agent-compose__face:not([data-face="working"]) {
+  color: #1b1c1d;
+}
+body.dark .agent-bar[data-compose] .agent-compose__face:not([data-face="working"]) .agent-compose__head {
+  fill: #d9d9da;
+  stroke: #d9d9da;
+}
+body.dark .agent-bar[data-compose] .agent-compose__face:not([data-face="working"]) .agent-compose__nose {
+  fill: #d9d9da;
 }
 html .agent-bar.agent-compose[data-compose="centre"] .agent-bar__footer {
   margin: 0 -16px;
