@@ -215,6 +215,28 @@
       });
   }
 
+  // A row of My Apps opens its app on a click anywhere on it, and the rows fill
+  // the page. The press that closes the menu must not also be that click: the
+  // click that follows it is cancelled when it would open a row. A click on a
+  // button or a link is left alone.
+  function keepRowShut() {
+    const done = () => {
+      document.removeEventListener('click', cancel, true);
+      document.removeEventListener('pointerdown', done, true);
+    };
+    function cancel(event) {
+      done();
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest('.home-app-line')) return;
+      if (target.closest('button, a, input, select, textarea, label, summary, dialog')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    document.addEventListener('click', cancel, true);
+    // (the next press is something else: a press that was not followed by a click)
+    document.addEventListener('pointerdown', done, true);
+  }
+
   // The rows of My Apps are links: a click anywhere on one opens the app. The
   // button's click is taken here, before the page's own handlers see it.
   document.addEventListener('click', (event) => {
@@ -247,6 +269,7 @@
     if (!state) return;
     if (menu.contains(event.target) || state.button.contains(event.target)) return;
     close();
+    keepRowShut();
   }, true);
   // the button moves with the page; the menu does not follow it
   window.addEventListener('scroll', (event) => {

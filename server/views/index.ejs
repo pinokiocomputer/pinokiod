@@ -1512,7 +1512,8 @@ body.dark .home-actions-empty {
   color: rgba(226, 232, 240, 0.58);
 }
 @media only screen and (min-width: 961px) {
-  body.is-home.home-actions-drawer-open main > .container {
+  /* (not where the actions open as a menu under the row's button: home-actions-menu.js) */
+  body.is-home.home-actions-drawer-open:not(.home-actions-menu) main > .container {
     padding-right: calc(var(--home-actions-drawer-width) + 16px);
   }
   @keyframes homeActionsDrawerIn {
@@ -2043,6 +2044,8 @@ body.dark aside .current.selected {
 <%- include('partials/main_sidebar', { selected: 'home' }) %>
 <link rel="stylesheet" href="/home-shell.css">
 <script src="/home-shell.js" data-home-shell="true"></script>
+<link rel="stylesheet" href="/home-actions-menu.css">
+<script src="/home-actions-menu.js" data-home-actions-menu="true"></script>
 </main>
 <script>
 let paths = location.pathname.split("/").filter(x=>x)

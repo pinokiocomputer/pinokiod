@@ -254,6 +254,21 @@ test('Escape and a press elsewhere close the menu; Enter on the button is not th
   assert.deepEqual(p.rowClicks, ['enter'])
 })
 
+test('the press that closes the menu does not also open the row under it', async (t) => {
+  const p = await home(t)
+  const row = p.document.getElementById('other')
+  const press = () => row.dispatchEvent(new p.window.Event('pointerdown', { bubbles: true }))
+  await p.click(p.rowButton('demo'))
+  press()
+  assert.equal(p.isOpen(), false)
+  await p.click(row)
+  assert.deepEqual(p.rowClicks, [])
+  // the click after that is an ordinary one
+  press()
+  await p.click(row)
+  assert.deepEqual(p.rowClicks, ['click'])
+})
+
 // ---- the docked window ------------------------------------------------------
 // The real agent-bar.js and agent-bar-panel.js, on a page with the main sidebar.
 async function dock(t, { shells, homeDir }) {

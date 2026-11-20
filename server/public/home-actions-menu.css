@@ -1,0 +1,188 @@
+/* Home: an app row's actions as a dropdown (see home-actions-menu.js).
+   On a wide window the page opens the row's actions dialog "docked"; here that
+   is drawn as a small menu under the row's button instead of a panel down the
+   side of the page. The script puts it in place (left / top). It matches the
+   row's shell menu. A narrow window keeps the dialog as it was. */
+@media only screen and (min-width: 961px) {
+  @keyframes homeActionsMenuIn {
+    from { opacity: 0; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes homeActionsMenuOut {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked[open] {
+    --home-actions-menu-text: #111827;
+    --home-actions-menu-muted: rgba(55, 65, 81, 0.78);
+    --home-actions-menu-border: rgba(15, 23, 42, 0.16);
+    --home-actions-menu-line: rgba(15, 23, 42, 0.09);
+    --home-actions-menu-surface: #ffffff;
+    --home-actions-menu-hover: rgba(15, 23, 42, 0.06);
+    top: 0;
+    right: auto;
+    bottom: auto;
+    left: 0;
+    width: 280px;
+    max-width: calc(100vw - 16px);
+    height: auto;
+    max-height: min(70vh, 560px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 6px;
+    border: 1px solid var(--home-actions-menu-border);
+    border-radius: 12px;
+    background: var(--home-actions-menu-surface);
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
+    font: 400 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+    letter-spacing: 0;
+    color: var(--home-actions-menu-text);
+    text-align: left;
+    animation: homeActionsMenuIn 100ms ease-out;
+    will-change: auto;
+  }
+  body.dark.home-actions-menu .home-actions-dialog.is-docked[open] {
+    --home-actions-menu-text: rgba(250, 250, 250, 0.96);
+    --home-actions-menu-muted: rgba(161, 161, 170, 0.92);
+    --home-actions-menu-border: rgba(255, 255, 255, 0.16);
+    --home-actions-menu-line: rgba(255, 255, 255, 0.1);
+    --home-actions-menu-surface: #323334;
+    --home-actions-menu-hover: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked.is-closing[open] {
+    animation: homeActionsMenuOut 80ms ease-in forwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body.home-actions-menu .home-actions-dialog.is-docked[open],
+    body.home-actions-menu .home-actions-dialog.is-docked.is-closing[open] {
+      animation: none;
+    }
+  }
+
+  /* the row the menu hangs from already shows the app's icon, name and folder,
+     and has the "Open on another device" button */
+  body.home-actions-menu .home-actions-dialog.is-docked .home-actions-header,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-actions-section--share {
+    display: none;
+  }
+
+  body.home-actions-menu .home-actions-dialog.is-docked .home-actions-shell {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-actions-body {
+    padding: 0;
+    overflow: visible;
+  }
+  /* sections: a small heading, and a line between them */
+  body.home-actions-menu .home-actions-dialog.is-docked .home-actions-section + .home-actions-section {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid var(--home-actions-menu-line);
+  }
+  /* (the Share section is not shown, so the one after it needs no second line) */
+  body.home-actions-menu .home-actions-dialog.is-docked .home-actions-section--share:first-child + .home-actions-section {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-actions-section-title {
+    margin: 0;
+    padding: 7px 8px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--home-actions-menu-muted);
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-menu-list,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-actions-command-list,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-menu-children {
+    gap: 1px;
+  }
+
+  /* rows: no box of their own, a soft background under the pointer */
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-command,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-mode-command {
+    min-height: 32px;
+    gap: 9px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-command:hover,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-command:focus-visible,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-mode-command:hover,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-mode-command:focus-visible,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-stop:hover,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-stop:focus-visible,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-menu-summary:hover {
+    border-color: transparent;
+    background: var(--home-actions-menu-hover);
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-mode-command > i,
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-menu-label > i:first-child {
+    width: 18px;
+    font-size: 12px;
+    color: var(--home-actions-menu-muted);
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-command > i:last-child {
+    font-size: 10px;
+    color: var(--home-actions-menu-muted);
+  }
+  /* a launcher item that is running: its Stop beside it */
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-menu-row {
+    gap: 2px;
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-stop {
+    width: 32px;
+    min-height: 32px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+  }
+  /* a launcher's group of items: its name, and the items a step in */
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-menu-group {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-menu-summary {
+    min-height: 30px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--home-actions-menu-muted);
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-run-menu-children {
+    padding: 0 0 0 12px;
+  }
+  /* Delete: set apart from the commands above it */
+  body.home-actions-menu .home-actions-dialog.is-docked .home-mode-command.is-danger {
+    position: relative;
+    margin-top: 10px;
+    color: #b42318;
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-mode-command.is-danger::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -6px;
+    border-top: 1px solid var(--home-actions-menu-line);
+    pointer-events: none;
+  }
+  body.dark.home-actions-menu .home-actions-dialog.is-docked .home-mode-command.is-danger {
+    color: #f97066;
+  }
+  body.home-actions-menu .home-actions-dialog.is-docked .home-mode-command.is-danger > i {
+    color: inherit;
+  }
+}
