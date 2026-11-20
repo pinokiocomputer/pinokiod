@@ -23,6 +23,7 @@ const ShellStateSync = require('./shell_state_sync')
 const ShellRunTemplate = require('./api/shell_run_template')
 const { PYTHON_INSTALL_SPEC, PIP_WHEEL, PIP_SEED_SCRIPT } = require('./bin/conda-pins')
 const CondaRuntimeGuard = require('./shell_conda_runtime_guard')
+const WindowsConsole = require('./windows_console')
 const { managedCertPaths, applyManagedCertEnv, repairPipVendoredBundle, explorerHref } = require('./cert_env')
 const escapeHtml = require('escape-html')
 const home = os.homedir()
@@ -875,6 +876,7 @@ class Shell {
         config.cwd = path.resolve(cwd)
       }
       config.env = this.env
+      Object.assign(config, WindowsConsole.ptyOptions(this.kernel))
       //let re = /(.+\r\n)(\1)/gs
 
       //let re = /([\r\n]+[^\r\n]+)(\1)/gs
@@ -1549,6 +1551,7 @@ class Shell {
         }
 
         config.env = this.env
+        Object.assign(config, WindowsConsole.ptyOptions(this.kernel))
         if (!this.ptyProcess) {
           // ptyProcess doesn't exist => create
           this.done = false
