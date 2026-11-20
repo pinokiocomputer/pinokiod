@@ -9,6 +9,7 @@ const {
 
 const path = require('path')
 const Shell = require("./shell")
+const ShellSize = require("./shell_size")
 const { detect: detectBracketedPasteSupport } = require('./bracketed_paste_detector')
 class Shells {
   constructor(kernel) {
@@ -762,6 +763,7 @@ class Shells {
       }
     */
     let session = this.get(params.id)
+    ShellSize.resized(params.id, params.resize, session)
     if (session) {
       session.resize(params.resize)
     }

@@ -24,6 +24,7 @@ const ShellRunTemplate = require('./api/shell_run_template')
 const { PYTHON_INSTALL_SPEC, PIP_WHEEL, PIP_SEED_SCRIPT } = require('./bin/conda-pins')
 const CondaRuntimeGuard = require('./shell_conda_runtime_guard')
 const WindowsConsole = require('./windows_console')
+const ShellSize = require('./shell_size')
 const { managedCertPaths, applyManagedCertEnv, repairPipVendoredBundle, explorerHref } = require('./cert_env')
 const escapeHtml = require('escape-html')
 const home = os.homedir()
@@ -524,6 +525,7 @@ class Shell {
 
     // 1. id
     this.id = (params.id ? params.id : uuidv4())
+    ShellSize.track(this, params)
     const explicitTerminalId = typeof params.terminal_id === "string" ? params.terminal_id.trim() : ""
     const resolvedTerminalId = explicitTerminalId || extractTerminalIdFromShellId(this.id)
     this.terminal_id = resolvedTerminalId || null
@@ -1535,6 +1537,7 @@ class Shell {
       this.kernel.shell.rm(this.id)
       return ""
     }
+    if (!this.ptyProcess) ShellSize.beforeSpawn(this)
     let res = await new Promise((resolve, reject) => {
       this.resolve = resolve
       this.reject = reject
