@@ -231,6 +231,35 @@ body.dark .home-app-line .menu-btns > .btn:focus-visible {
   background: rgba(255, 255, 255, 0.07) !important;
   color: rgba(248, 250, 252, 0.9) !important;
 }
+/* The row's icon-only buttons (star, actions, share, shell) have no box of
+   their own: the icon alone, and a soft background under the pointer, on
+   keyboard focus and while the button's menu is open. Buttons with words
+   (Stop, a status) keep their box. */
+.home-app-line .menu-btns > .home-icon-btn,
+.home-app-line .menu-btns > .open-actions-modal,
+body.dark .home-app-line .menu-btns > .home-icon-btn,
+body.dark .home-app-line .menu-btns > .open-actions-modal {
+  border-color: transparent !important;
+  background: transparent !important;
+}
+.home-app-line .menu-btns > .home-icon-btn:hover,
+.home-app-line .menu-btns > .home-icon-btn:focus-visible,
+.home-app-line .menu-btns > .home-icon-btn.is-open,
+.home-app-line .menu-btns > .open-actions-modal:hover,
+.home-app-line .menu-btns > .open-actions-modal:focus-visible,
+.home-app-line .menu-btns > .open-actions-modal[aria-expanded="true"] {
+  border-color: transparent !important;
+  background: rgba(15, 23, 42, 0.07) !important;
+}
+body.dark .home-app-line .menu-btns > .home-icon-btn:hover,
+body.dark .home-app-line .menu-btns > .home-icon-btn:focus-visible,
+body.dark .home-app-line .menu-btns > .home-icon-btn.is-open,
+body.dark .home-app-line .menu-btns > .open-actions-modal:hover,
+body.dark .home-app-line .menu-btns > .open-actions-modal:focus-visible,
+body.dark .home-app-line .menu-btns > .open-actions-modal[aria-expanded="true"] {
+  border-color: transparent !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+}
 .home-autolaunch-status {
   min-height: 22px;
   box-sizing: border-box;
@@ -1737,6 +1766,7 @@ body.dark aside .current.selected {
     <div class='url-dropdown' id='url-dropdown'></div>
   </div>
 </form>
+<%- include('partials/home_shell_button', { folder: kernel.homedir, name: 'Pinokio home', navbar: true }) %>
 <%- include('partials/home_server_popover') %>
 <a class='btn2' href="/columns" data-tippy-content="split into 2 columns">
   <div><i class="fa-solid fa-table-columns"></i></div>
@@ -1855,6 +1885,7 @@ body.dark aside .current.selected {
                 >
                   <i class="fa-solid fa-wifi" aria-hidden="true"></i>
                 </button>
+                <%- include('partials/home_shell_button', { folder: item.filepath, name: item.name }) %>
                 <% const autolaunchRunningScript = !!(item.autolaunch_starting && item.autolaunch_script && item.running_scripts && item.running_scripts.some((s) => { const scriptName = s && (s.name || s.script_path || s.path || ""); return scriptName === item.autolaunch_script || String(scriptName).endsWith(`/${item.autolaunch_script}`) })) %>
                 <% if (item.autolaunch_starting && !autolaunchRunningScript) { %>
                   <% const autolaunchStatusLabel = item.autolaunch_status_label || "Starting automatically" %>
@@ -1954,6 +1985,7 @@ body.dark aside .current.selected {
                 <button class='btn open-menu open-actions-modal' type='button' data-dialog-id="home-actions-not-running-<%=index%>" aria-haspopup="dialog" aria-expanded="false" title="Open actions panel" aria-label="Open actions panel">
                   <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
                 </button>
+                <%- include('partials/home_shell_button', { folder: item.filepath, name: item.name }) %>
                 <% if (notRunningTerminalOnlineCount > 0) { %>
                 <% const notRunningTerminalLabel = notRunningTerminalOnlineCount > 0 ? `${notRunningTerminalOnlineCount} terminal${notRunningTerminalOnlineCount === 1 ? "" : "s"} online` : "Terminals" %>
                   <button class='btn browse terminals-link is-online' type='button' data-src="<%=item.dev_url%>" title="<%=notRunningTerminalLabel%>">
@@ -2007,6 +2039,8 @@ body.dark aside .current.selected {
 <% } %>
 </div>
 <%- include('partials/main_sidebar', { selected: 'home' }) %>
+<link rel="stylesheet" href="/home-shell.css">
+<script src="/home-shell.js" data-home-shell="true"></script>
 </main>
 <script>
 let paths = location.pathname.split("/").filter(x=>x)

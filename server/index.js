@@ -6616,6 +6616,8 @@ class Server {
       res.locals.vaultAutomaticSupported = !!(
         this.kernel.vault && this.kernel.vault.automaticScans &&
         this.kernel.vault.automaticScans.supported)
+      // Pinokio's own folder, for the pages that tell it apart from an app's
+      res.locals.pinokioHome = this.kernel.homedir || ""
       next()
     })
     this.app.use(cors({

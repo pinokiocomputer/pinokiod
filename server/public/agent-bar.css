@@ -842,20 +842,22 @@ body.dark.is-home form.home-search-form input[type="search"]:focus {
     background: rgba(255, 255, 255, 0.055);
   }
 
-  /* the star / menu buttons stay crisp on the highlight instead of sinking into it */
-  body.is-home .home-app-line:hover .menu-btns > .btn {
+  /* the row's boxed buttons (Stop, a status) stay crisp on the highlight instead
+     of sinking into it; the icon-only ones (star, actions, share, shell) have
+     no box, here or anywhere */
+  body.is-home .home-app-line:hover .menu-btns > .btn:not(.home-icon-btn):not(.open-actions-modal) {
     border-color: rgba(15, 23, 42, 0.12) !important;
     background: #ffffff !important;
   }
-  body.dark.is-home .home-app-line:hover .menu-btns > .btn {
+  body.dark.is-home .home-app-line:hover .menu-btns > .btn:not(.home-icon-btn):not(.open-actions-modal) {
     border-color: rgba(255, 255, 255, 0.12) !important;
     background: rgba(255, 255, 255, 0.08) !important;
   }
-  body.is-home .home-app-line:hover .menu-btns > .btn:hover {
+  body.is-home .home-app-line:hover .menu-btns > .btn:not(.home-icon-btn):not(.open-actions-modal):hover {
     border-color: rgba(15, 23, 42, 0.22) !important;
     background: #ffffff !important;
   }
-  body.dark.is-home .home-app-line:hover .menu-btns > .btn:hover {
+  body.dark.is-home .home-app-line:hover .menu-btns > .btn:not(.home-icon-btn):not(.open-actions-modal):hover {
     border-color: rgba(255, 255, 255, 0.22) !important;
     background: rgba(255, 255, 255, 0.13) !important;
   }

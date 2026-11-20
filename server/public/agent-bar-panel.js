@@ -6,8 +6,11 @@
 //   and shows the agent's own page (the page Pinokio opened before) in the
 //   window. Download is not an agent session and still leaves the page.
 // - "N running" in that bar: every running agent session, in workspaces and in
-//   apps, and shells opened inside an app. An app's own running scripts are not
-//   listed. Grouped by where it runs. Each row can be opened or stopped.
+//   apps, and shells opened inside an app or in Pinokio's own folder. An app's
+//   own running scripts are not listed. Grouped by where it runs. Each row can
+//   be opened or stopped.
+// - A shell picked on home (home-shell.js) is handed to PinokioAgentBar.openShell
+//   and opens in the window like any other session.
 // - App pages: the app's own bar (agent-bar-app.js) opens its sessions through
 //   window.PinokioAgentDock, which this file provides there. Its "N running" is
 //   the same count and the same list, with the app's own sessions first.
@@ -195,10 +198,16 @@
     return `${tail}|${cleanPath(cwd)}|${session || ''}`;
   }
 
+  // Pinokio's own folder, which the server puts on this script's tag
+  const homeTag = document.querySelector('script[data-agent-bar-panel]');
+  const homeDir = cleanPath(homeTag && homeTag.dataset.pinokioHome);
+
   // Where a folder is: a Pinokio workspace, an app (PINOKIO_HOME/api/<folder>),
-  // a plugin, or some other folder (shown like a workspace, by its name).
+  // a plugin, Pinokio's own folder, or some other folder (shown like a
+  // workspace, by its name).
   function placeOf(rawPath) {
     const path = cleanPath(rawPath);
+    if (homeDir && path === homeDir) return { placeKind: 'home', placeName: 'Pinokio home', folder: '', rootPath: path };
     const match = path.match(/^(.*?\/(api|workspaces|plugin)\/([^/]+))(?:\/|$)/);
     // the brain: the one folder every Ask from the home bar runs in
     if (!match && /\/brain$/.test(path)) return { placeKind: 'ask', placeName: 'Ask', folder: '', rootPath: path };
@@ -257,11 +266,12 @@
         }, place));
         return;
       }
-      // A shell the user opened inside an app. Anything else (an app's own
-      // running scripts) was not started from a bar and is not listed.
+      // A shell the user opened inside an app or in Pinokio's own folder.
+      // Anything else (an app's own running scripts) was not started from a bar
+      // and is not listed.
       if (!id.startsWith('shell/')) return;
       const place = placeOf(shell.path);
-      if (place.placeKind !== 'app') return;
+      if (place.placeKind !== 'app' && place.placeKind !== 'home') return;
       if (seen.has(id)) return;
       seen.add(id);
       const idQuery = id.indexOf('?');
@@ -278,7 +288,7 @@
         shellSession,
         url: '',
         fullUrl: '',
-        appHref: `/p/${encodeURIComponent(place.folder)}`,
+        appHref: place.placeKind === 'app' ? `/p/${encodeURIComponent(place.folder)}` : '',
       }, place));
     });
     found.sort((a, b) => Number(b.start || 0) - Number(a.start || 0));
@@ -1270,7 +1280,9 @@
   }
   // The session an address belongs to: the running one, as the list has it, or
   // one made up from the address (a session that is only being started now).
-  function sessionAt(url, label) {
+  // `folder` is where a shell that is being started runs, when it is not this
+  // page's own app (a shell opened from home).
+  function sessionAt(url, label, folder) {
     const sessionId = url.searchParams.get('session') || '';
     const address = `${url.pathname}${url.search}`;
     if (url.pathname.startsWith('/shell/')) {
@@ -1282,11 +1294,12 @@
       }
       const running = sessions.find((item) => item.kind === 'shell' && item.shellId === shellId && (item.shellSession || '') === sessionId);
       if (running) return Object.assign({}, running, { url: address, tabUrl: address });
-      const place = placeOf(appCwd);
+      const place = placeOf(folder || appCwd);
       return Object.assign({
         key: shellKey(shellId, sessionId), kind: 'shell', label: label || 'Shell',
         iconClass: 'fa-solid fa-terminal', start: Date.now(), shellId, shellSession: sessionId,
-        url: address, fullUrl: '', tabUrl: address, appHref: `/p/${encodeURIComponent(place.folder)}`,
+        url: address, fullUrl: '', tabUrl: address,
+        appHref: place.placeKind === 'app' ? `/p/${encodeURIComponent(place.folder)}` : '',
       }, place);
     }
     const tail = H.pluginTail(url.pathname);
@@ -1308,7 +1321,7 @@
     const settings = options || {};
     const prompt = typeof settings.prompt === 'string' ? settings.prompt.trim() : '';
     const url = launchAddress(rawUrl, prompt);
-    const session = url ? sessionAt(url, settings.label) : null;
+    const session = url ? sessionAt(url, settings.label, settings.folder) : null;
     if (!session) return false;
     const address = `${url.pathname}${url.search}`;
     // What the session is listed by is the user's words (`said`), not the line
@@ -1326,6 +1339,16 @@
       show(session);
     }
     return true;
+  }
+  // Pages with the main sidebar: a new shell in `folder` (an app's folder, or
+  // Pinokio's own), with a session of its own. False when there is no docked
+  // window to show it in; the caller then opens the shell's own page.
+  function openShellIn(shell, folder) {
+    if (!shell || typeof shell.href !== 'string' || !folder) return false;
+    if (!document.querySelector('.agent-bar__top')) return false;
+    let href = shell.href;
+    if (!href.includes('session=')) href += `${href.includes('?') ? '&' : '?'}session=${encodeURIComponent(H.newSession())}`;
+    return openFromUrl(href, { launch: true, label: shell.label, folder });
   }
   function offerDock() {
     const drawer = document.getElementById('ask-ai-drawer');
@@ -1945,7 +1968,10 @@
     }
     H = bar.helpers;
     if (APP) offerDock();
-    else bar.deliver = deliver;
+    else {
+      bar.deliver = deliver;
+      bar.openShell = openShellIn;
+    }
     document.addEventListener('pointerdown', (event) => {
       wins.forEach((win) => {
         const part = win.part;

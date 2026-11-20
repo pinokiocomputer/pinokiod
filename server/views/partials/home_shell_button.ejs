@@ -1,0 +1,21 @@
+<%
+  // Home's "Open a shell" button: on each row of My Apps (the app's folder) and
+  // in the top bar (Pinokio's own folder). What a click does is in home-shell.js.
+  // The top bar's button is for a plain shell only (data-shell-plain): the
+  // Python environments found under Pinokio's own folder belong to the apps.
+  const shellFolder = typeof folder === "string" ? folder : "";
+  const shellName = typeof name === "string" && name ? name : "this folder";
+  const inNavbar = typeof navbar !== "undefined" && navbar === true;
+  const shellLabel = `Open a shell in ${shellName}`;
+%>
+<% if (shellFolder) { %>
+  <% if (inNavbar) { %>
+<button class='btn2 home-shell-button home-shell-button--navbar' type='button' data-shell-folder="<%= shellFolder %>" data-shell-name="<%= shellName %>" data-shell-plain="true" data-tippy-content="<%= shellLabel %>" title="<%= shellLabel %>" aria-label="<%= shellLabel %>">
+  <div><i class="fa-solid fa-terminal" aria-hidden="true"></i></div>
+</button>
+  <% } else { %>
+<button class='btn home-icon-btn home-shell-button' type='button' data-shell-folder="<%= shellFolder %>" data-shell-name="<%= shellName %>" title="<%= shellLabel %>" aria-label="<%= shellLabel %>" aria-haspopup="menu" aria-expanded="false">
+  <i class="fa-solid fa-terminal" aria-hidden="true"></i>
+</button>
+  <% } %>
+<% } %>
