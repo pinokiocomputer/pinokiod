@@ -1,0 +1,67 @@
+/* An Ask pointed at one app, from home (see agent-bar-about.js).
+   At rest the mode chip names the app ("Ask · <app>"); a long name is cut. */
+.agent-bar[data-about]:not([data-about=""]) .agent-bar__scope-label {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The chip in the open view's bottom row, at the left: the app's icon and name,
+   and an x that makes it an ordinary Ask again. It looks like an attached
+   file's chip. */
+.agent-bar .agent-bar__about {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 240px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 4px 0 6px;
+  border-radius: 14px;
+  background: var(--agent-bar-chip);
+  font: 500 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--agent-bar-text);
+}
+.agent-bar .agent-bar__about[hidden],
+.agent-bar .agent-bar__about-icon[hidden] {
+  display: none;
+}
+.agent-bar .agent-bar__about-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.agent-bar .agent-bar__about-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-bar .agent-bar__about-x {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 10px;
+  cursor: pointer;
+}
+.agent-bar button.agent-bar__about-x {
+  color: var(--agent-bar-muted);
+}
+.agent-bar button.agent-bar__about-x:hover {
+  background: var(--agent-bar-chip-hover);
+  color: var(--agent-bar-text);
+}
+.agent-bar button.agent-bar__about-x:disabled {
+  opacity: 0.4;
+}

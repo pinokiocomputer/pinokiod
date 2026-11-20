@@ -1885,6 +1885,7 @@ body.dark aside .current.selected {
                 >
                   <i class="fa-solid fa-wifi" aria-hidden="true"></i>
                 </button>
+                <%- include('partials/home_ask_button', { folder: item.filepath, name: item.name, icon: item.icon }) %>
                 <%- include('partials/home_shell_button', { folder: item.filepath, name: item.name }) %>
                 <% const autolaunchRunningScript = !!(item.autolaunch_starting && item.autolaunch_script && item.running_scripts && item.running_scripts.some((s) => { const scriptName = s && (s.name || s.script_path || s.path || ""); return scriptName === item.autolaunch_script || String(scriptName).endsWith(`/${item.autolaunch_script}`) })) %>
                 <% if (item.autolaunch_starting && !autolaunchRunningScript) { %>
@@ -1985,6 +1986,7 @@ body.dark aside .current.selected {
                 <button class='btn open-menu open-actions-modal' type='button' data-dialog-id="home-actions-not-running-<%=index%>" aria-haspopup="dialog" aria-expanded="false" title="Open actions panel" aria-label="Open actions panel">
                   <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
                 </button>
+                <%- include('partials/home_ask_button', { folder: item.filepath, name: item.name, icon: item.icon }) %>
                 <%- include('partials/home_shell_button', { folder: item.filepath, name: item.name }) %>
                 <% if (notRunningTerminalOnlineCount > 0) { %>
                 <% const notRunningTerminalLabel = notRunningTerminalOnlineCount > 0 ? `${notRunningTerminalOnlineCount} terminal${notRunningTerminalOnlineCount === 1 ? "" : "s"} online` : "Terminals" %>

@@ -123,6 +123,11 @@
     // and resolves to where each one is; `clear` drops them once a send has
     // been handed over.
     attachments: { token: async () => '', paths: async () => [], clear: () => {} },
+    // An Ask pointed at one app (see agent-bar-about.js, which replaces these):
+    // `app` is that app ({ id, name }) or null; `prepare` readies its Ask and
+    // resolves to what the bar's own request resolves to; `clear` points the
+    // bar back at nothing once a send has been handed over.
+    about: { app: () => null, prepare: null, clear: () => {} },
     // shared with agent-bar-app.js (function declarations below are hoisted)
     helpers: {
       el, faIcon, menuRow, toolIcon, mapPluginMenuToTools, getStoredTool, setStoredTool,
@@ -786,6 +791,12 @@
     const isDownload = () => state.item === 'download';
     const activeName = () => (isDownload() ? downloadName : (isCreate() ? createName : null));
     const selectedTool = () => state.tools.find((tool) => tool.value === state.tool) || null;
+    // the app an Ask is pointed at, if any (only Ask can be)
+    const aboutApp = () => (state.item === 'ask' ? api.about.app() : null);
+    const hintNow = () => {
+      const about = aboutApp();
+      return about ? `Ask Pinokio about ${about.name}…` : ITEMS[state.item].placeholder;
+    };
     const promptText = () => (state.item === 'create_plugin' && input.value.startsWith(PLUGIN_PROMPT_SEED)
       ? input.value.slice(PLUGIN_PROMPT_SEED.length)
       : input.value);
@@ -918,11 +929,13 @@
       root.dataset.item = state.item;
       root.dataset.busy = String(state.busy);
       root.dataset.engaged = String(state.engaged);
-      scopeLabel.textContent = item.label;
+      const about = aboutApp();
+      root.dataset.about = about ? about.id : '';
+      scopeLabel.textContent = about ? `${item.label} · ${about.name}` : item.label;
       scope.disabled = state.busy;
       scope.classList.toggle('is-open', state.menu === 'mode');
       scope.setAttribute('aria-expanded', String(state.menu === 'mode'));
-      input.placeholder = item.placeholder;
+      input.placeholder = hintNow();
       input.disabled = state.busy;
       input.setAttribute('aria-label', download ? 'Git URL' : 'Message for the agent');
       // the agent: one small icon in the field. Download does not use one.
@@ -985,7 +998,14 @@
     // what the empty text says at rest
     api.leave = leave;
     api.tool = selectedTool;
-    api.hint = () => ITEMS[state.item].placeholder;
+    api.hint = hintNow;
+    // what the open view's face says, when it is not the mode's own line
+    api.greeting = () => {
+      const about = aboutApp();
+      return about ? `Ask Pinokio about ${about.name}` : '';
+    };
+    // draw the bar again (what an Ask is pointed at changed)
+    api.refresh = () => render();
     // the modes and choosing one, for the row that names them all (agent-bar-modes.js)
     api.modes = () => Object.keys(ITEMS).map((key) => ({ key, label: ITEMS[key].label }));
     api.choose = (key) => { setItem(key); focusInputAtEnd(); };
@@ -1121,6 +1141,7 @@
       setInputValue('');
       createName.setValue('');
       api.attachments.clear();
+      api.about.clear();
       setMsg('');
       if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
       render();
@@ -1132,12 +1153,16 @@
       if (!tool) return;
       setBusy(true);
       try {
-        // an Ask from this bar runs in the one shared brain folder (server/lib/brain.js)
-        const { response, payload } = await postJson('/brain/ask', {
-          prompt: input.value.trim(),
-          tool: tool.value,
-          uploadToken: await api.attachments.token(),
-        });
+        // An Ask from this bar runs in the one shared brain folder
+        // (server/lib/brain.js); one pointed at an app runs in that app's folder.
+        const about = aboutApp();
+        const { response, payload } = about && api.about.prepare
+          ? await api.about.prepare(about, input.value.trim(), tool)
+          : await postJson('/brain/ask', {
+            prompt: input.value.trim(),
+            tool: tool.value,
+            uploadToken: await api.attachments.token(),
+          });
         if (!response.ok || !payload || !payload.ok || !payload.url) {
           throw new Error(payload && payload.error ? payload.error : 'Failed to prepare launcher.');
         }

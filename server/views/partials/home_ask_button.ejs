@@ -1,0 +1,15 @@
+<%
+  // Home's "Ask about this app" button, on each row of My Apps. A click points
+  // the agent bar at the top of the page at this app (agent-bar-about.js).
+  const askFolder = typeof folder === "string" ? folder : "";
+  // the app's folder name, which is how Pinokio names an app
+  const askApp = askFolder.split(/[\\/]/).filter(Boolean).pop() || "";
+  const askName = typeof name === "string" && name ? name : askApp;
+  const askIcon = typeof icon === "string" ? icon : "";
+  const askLabel = `Ask Pinokio about ${askName}`;
+%>
+<% if (askApp) { %>
+<button class='btn home-icon-btn home-ask-button' type='button' data-ask-app="<%= askApp %>" data-ask-folder="<%= askFolder %>" data-ask-name="<%= askName %>" data-ask-icon="<%= askIcon %>" title="<%= askLabel %>" aria-label="<%= askLabel %>">
+  <i class="fa-regular fa-comment" aria-hidden="true"></i>
+</button>
+<% } %>

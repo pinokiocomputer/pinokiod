@@ -317,7 +317,10 @@
     // or as the placeholder when the face is small. A link is an example of what
     // to paste, so Download keeps its own placeholder.
     // On an app's page the greeting is the bar's own line, which names the app.
-    const greetingNow = () => (isApp ? restPlaceholder.replace(/…$/, '') : (GREETINGS[item()] || ''));
+    // The home bar pointed at one app says so too (its greeting()).
+    const greetingNow = () => (isApp
+      ? restPlaceholder.replace(/…$/, '')
+      : ((typeof host.greeting === 'function' && host.greeting()) || GREETINGS[item()] || ''));
     // Under the large face the blinking cursor is all that marks the empty text
     // as a place to type. Where there is none, the text says so itself, in the
     // bar's own line at rest. A phone only shows the cursor with its keyboard:
