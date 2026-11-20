@@ -8441,6 +8441,9 @@ body.dark .pinokio-custom-terminal-header {
           <div class="app-header-info-popover-title"><%=config.title || name%></div>
           <div class="app-header-info-popover-description"><%=config.description || 'No description provided.'%></div>
         </div>
+        <button type="button" id="edit" class="app-header-info-popover-row-action" style="flex: 0 0 auto" title="Edit metadata" aria-label="Edit metadata" data-app-info-reveal-path>
+          <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+        </button>
       </div>
       <div class="app-header-info-popover-meta">
         <% if (appInfoFolderPath) { %>
@@ -8567,16 +8570,6 @@ body.dark .pinokio-custom-terminal-header {
   <aside id='app-sidebar' class='active'>
       <div class='menu-container'>
         <div class='menu-scroller'>
-        <div class='workspace-mode-switch' role="tablist" aria-label="Workspace mode">
-          <a class="workspace-mode-link <%=type === 'run' ? 'selected' : ''%>" href="<%=run_tab%>" role="tab" aria-selected="<%=type === 'run' ? 'true' : 'false'%>">
-            <i class="fa-solid fa-circle-play"></i>
-            <span>Run</span>
-          </a>
-          <a class="workspace-mode-link <%=type === 'browse' || type === 'files' ? 'selected' : ''%>" href="<%=dev_tab%>" role="tab" aria-selected="<%=type === 'browse' || type === 'files' ? 'true' : 'false'%>">
-            <i class="fa-solid fa-terminal"></i>
-            <span>Dev</span>
-          </a>
-        </div>
         <%if (type==='browse') { %>
           <div class='m n system' data-type="n">
             <a id='devtab' data-mode="refresh" target="<%=dev_link%>" href="<%=dev_link%>" class="btn frame-link <%=dev_initial_tab === 'files' ? '' : 'selected'%>" data-index="10">
@@ -8643,6 +8636,20 @@ body.dark .pinokio-custom-terminal-header {
 	            <div class='flexible'></div>
 	          </div>
 	        </button>
+	        <button type='button' class='btn header-item' data-mobile-proxy="#files-tab" data-mobile-close-menu="true" aria-label="Files">
+	          <div class='tab'>
+	            <i class="fa-solid fa-file-lines menu-action-leading-icon"></i>
+	            <div class='display'>Files</div>
+	            <div class='flexible'></div>
+	          </div>
+	        </button>
+	        <button type='button' class='btn header-item' data-mobile-proxy="#git-tab" data-mobile-close-menu="true" aria-label="Git">
+	          <div class='tab'>
+	            <i class="fa-brands fa-git-alt menu-action-leading-icon"></i>
+	            <div class='display'>Git</div>
+	            <div class='flexible'></div>
+	          </div>
+	        </button>
 	        <% } %>
 	        <% if (registryEnabled) { %>
 	        <button type='button' class='btn header-item mobile-nav-community' data-mobile-proxy="#community-mode-toggle" data-mobile-panel="feed" data-mobile-close-menu="true" aria-pressed="false" aria-label="Project feed">
@@ -8696,13 +8703,22 @@ body.dark .pinokio-custom-terminal-header {
             <span class='logs-new-badge hidden' id='logs-new-badge'>New</span>
           </div>
         </button>
-        <button type='button' id='sidebar-open-explorer' class="btn header-item" data-filepath="<%=path%>" data-tippy-content="Open in File Explorer">
+        <% if (type === 'run') { %>
+        <a id='files-tab' target="pinokio-files" href="<%=editor_tab%>" class="btn header-item frame-link" data-index="files" data-static="retain">
           <div class='tab'>
-            <i class="fa-solid fa-folder-open menu-action-leading-icon"></i>
-            <div class='display'>File Explorer</div>
+            <i class="fa-solid fa-file-lines menu-action-leading-icon"></i>
+            <div class='display'>Files</div>
             <div class='flexible'></div>
           </div>
-        </button>
+        </a>
+        <a id='git-tab' target="app-git" href="/pinokio/git/<%=encodeURIComponent(name)%><%=typeof git_initial_publish !== 'undefined' && git_initial_publish ? '?publish=1' : ''%>" class="btn header-item frame-link" data-index="git" data-static="retain">
+          <div class='tab'>
+            <i class="fa-brands fa-git-alt menu-action-leading-icon"></i>
+            <div class='display'>Git</div>
+            <div class='flexible'></div>
+          </div>
+        </a>
+        <% } %>
         <% if (typeof vault_enabled !== 'undefined' && vault_enabled) { %>
         <% const vaultAutomaticMode = typeof vault_automatic_mode === 'string' && vault_automatic_mode === 'manual' ? 'manual' : 'automatic' %>
         <% const vaultGlobalScanReady = typeof vault_global_scan_ready !== 'undefined' && vault_global_scan_ready === true %>
@@ -9057,6 +9073,9 @@ body.dark .pinokio-custom-terminal-header {
               <div class="app-header-info-popover-title"><%=config.title || name%></div>
               <div class="app-header-info-popover-description"><%=config.description || 'No description provided.'%></div>
             </div>
+            <button type="button" class="app-header-info-popover-row-action" style="flex: 0 0 auto" title="Edit metadata" aria-label="Edit metadata" data-app-info-reveal-path onclick="document.getElementById('edit').click()">
+              <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+            </button>
           </div>
           <div class="app-header-info-popover-meta">
             <% if (appInfoFolderPath) { %>
@@ -9136,16 +9155,6 @@ body.dark .pinokio-custom-terminal-header {
     <div>Pinokio</div>
   </div>
   <div class='mobile-menu-fallback__body'>
-    <div class='workspace-mode-switch' role="tablist" aria-label="Workspace mode">
-      <a class="workspace-mode-link <%=type === 'run' ? 'selected' : ''%>" href="<%=run_tab%>" role="tab" aria-selected="<%=type === 'run' ? 'true' : 'false'%>">
-        <i class="fa-solid fa-circle-play"></i>
-        <span>Run</span>
-      </a>
-      <a class="workspace-mode-link <%=type === 'browse' || type === 'files' ? 'selected' : ''%>" href="<%=dev_tab%>" role="tab" aria-selected="<%=type === 'browse' || type === 'files' ? 'true' : 'false'%>">
-        <i class="fa-solid fa-terminal"></i>
-        <span>Dev</span>
-      </a>
-    </div>
     <div class='mobile-drawer-actions' aria-label="App actions">
       <button type='button' class='btn header-item mobile-nav-logs' data-mobile-proxy="#fs-status .fs-logs .fs-status-btn" data-mobile-panel="logs" data-mobile-close-menu="true" aria-pressed="false" aria-label="Logs">
         <div class='tab'>
@@ -12179,10 +12188,10 @@ const rerenderMenuSection = (container, html) => {
       e.preventDefault()
       e.stopPropagation()
       await FSEditor({
-        title: `<%=config.title%>`,
-        description: `<%=config.description%>`,
-        old_path: `<%=name%>`,
-        icon: `<%=config.icon%>`,
+        title: <%-JSON.stringify(config.title || '').replace(/</g, '\\u003c')%>,
+        description: <%-JSON.stringify(config.description || '').replace(/</g, '\\u003c')%>,
+        old_path: <%-JSON.stringify(name)%>,
+        icon: <%-JSON.stringify(config.icon || '').replace(/</g, '\\u003c')%>,
         <% if (config.iconpath) { %>
         iconpath: `<%-JSON.stringify(config.iconpath).slice(1, -1)%>`,
         <% } %>
@@ -17313,11 +17322,8 @@ document.addEventListener("DOMContentLoaded", () => {
           focusConfirm: false,
         }).then((result) => {
           if (result && result.isConfirmed) {
-            const params = new URLSearchParams(window.location.search || "")
-            params.set("pinokio.publish", "1")
-            const qs = params.toString()
-            const url = `/p/${encodeURIComponent(workspace)}/dev${qs ? `?${qs}` : ""}`
-            window.location.href = url
+            // the app page, not launching the app, on its Git tab's Publish section
+            window.location.href = `/v/${encodeURIComponent(workspace)}?git_publish=1`
           }
         })
         return
@@ -20039,5 +20045,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 })()
 </script>
+<% if (type === 'run') { %>
+<script src="/app-run-tabs.js" data-tab="<%=typeof run_initial_tab === 'string' ? run_initial_tab : ''%>"></script>
+<% } %>
 </body>
 </html>

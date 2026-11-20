@@ -372,7 +372,7 @@ test("static guard: open without launching is not wired to launch requirement st
 
   assert.match(homeActionModal, /Open without launching/)
   assert.match(homeActionModal, /class='home-mode-command home-browse' data-src='<%= item\.view_url %>'/)
-  assert.match(homeActionModal, /Open dev mode/)
+  assert.doesNotMatch(homeActionModal, /Open dev mode/)
   assert.match(homeActionModal, /const homeActionsAppId = item && \(item\.uri \|\| item\.path \|\| item\.name\)/)
   assert.match(homeActionModal, /pinokio_home_select: JSON\.stringify/)
   assert.match(homeActionModal, /target: "env-settings"/)

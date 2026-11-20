@@ -195,7 +195,6 @@ function initUrlDropdown(config = {}) {
     if (!projectCtx) return '';
     const modes = [
       { key: 'run', label: 'Run', icon: 'fa-solid fa-circle-play', suffix: '' },
-      { key: 'dev', label: 'Dev', icon: 'fa-solid fa-code', suffix: '/dev' },
       { key: 'files', label: 'Files', icon: 'fa-solid fa-file-lines', suffix: '/files' },
     ].filter((mode) => includeFiles || mode.key !== 'files');
 

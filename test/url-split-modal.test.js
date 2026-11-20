@@ -94,7 +94,7 @@ test("split URL modal uses inline submit and omits Files actions", async () => {
   assert.equal(content.classList.contains("split-mode"), true)
   assert.equal(inlineSubmit.textContent, "Open in pane")
   assert.ok(actions)
-  assert.deepEqual([...new Set(modeLabels)].sort(), ["Dev", "Run"])
+  assert.deepEqual([...new Set(modeLabels)].sort(), ["Run"])
   assert.doesNotMatch(content.textContent, /\bFiles\b/)
 
   const input = document.querySelector(".url-modal-input")

@@ -10,6 +10,7 @@
   <link href="/css/brands.min.css" rel="stylesheet">
   <link href="/style.css" rel="stylesheet">
   <link href="/files-app/app.css" rel="stylesheet">
+  <link href="/files-app/toolbar.css" rel="stylesheet">
   <link href="/filepond.min.css" rel="stylesheet" />
   <link href="/filepond-plugin-image-preview.min.css" rel="stylesheet" />
   <link href="/filepond-plugin-image-edit.min.css" rel="stylesheet" />
@@ -20,47 +21,30 @@
 </head>
 <body class="<%=theme%>" data-agent="<%=agent%>">
   <div class="files-app" data-theme="<%=theme%>">
-    <header class="files-app__header">
-      <button class="files-app__mobile-back" id="files-app-mobile-back" type="button" aria-label="Back to files">
-        <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
-        <span>Files</span>
-      </button>
-      <div class="files-app__header-title">
-        <% if (workspaceMeta && workspaceMeta.icon) { %>
-          <img class="files-app__header-icon" src="<%= workspaceMeta.icon %>" onerror="this.onerror=null; this.src='/pinokio-black.png'" alt="Project icon" />
-        <% } else { %>
-          <i class="fa-regular fa-folder-open"></i>
-        <% } %>
-        <div class="files-app__header-text">
-          <div class="files-app__header-primary"><%= (workspaceMeta && workspaceMeta.title) ? workspaceMeta.title : workspaceLabel %></div>
-          <% if (workspaceMeta && workspaceMeta.description) { %>
-            <div class="files-app__header-desc"><%= workspaceMeta.description %></div>
-          <% } %>
-          <div class="files-app__header-sub"><%=workspaceRoot%></div>
-        </div>
-      </div>
-      <div class="files-app__header-actions">
-        <button class="files-app__meta" type="button" id="files-app-edit-metadata">
-          <i class="fa-solid fa-pen-to-square"></i>
-          <span>Edit metadata</span>
-        </button>
-        <button class="files-app__save" id="files-app-save" disabled>
-          <i class="fa-solid fa-floppy-disk"></i>
-          <span>Save</span>
-        </button>
-      </div>
-    </header>
     <section class="files-app__body">
       <aside class="files-app__sidebar" aria-label="Project files">
         <div class="files-app__sidebar-scroll" id="files-app-tree">
         </div>
       </aside>
       <main class="files-app__main">
-        <button class="files-app__sidebar-toggle" id="files-app-toggle-sidebar" type="button" aria-controls="files-app-tree" aria-expanded="true">
-          <span class="sr-only">Hide files</span>
-          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
-        </button>
-        <div class="files-app__tabs" id="files-app-tabs" role="tablist" aria-label="Open files"></div>
+        <div class="files-app__tabbar">
+          <button class="files-app__sidebar-toggle" id="files-app-toggle-sidebar" type="button" aria-controls="files-app-tree" aria-expanded="true" title="Hide files" aria-label="Hide files">
+            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+          </button>
+          <button class="files-app__mobile-back" id="files-app-mobile-back" type="button" aria-label="Back to files">
+            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+            <span>Files</span>
+          </button>
+          <div class="files-app__tabs" id="files-app-tabs" role="tablist" aria-label="Open files"></div>
+          <button class="files-app__meta" type="button" id="files-app-open-explorer" data-root="<%=workspaceRoot%>">
+            <i class="fa-solid fa-folder-open"></i>
+            <span>File Explorer</span>
+          </button>
+          <button class="files-app__save" id="files-app-save" title="Save" aria-label="Save" disabled>
+            <i class="fa-solid fa-floppy-disk"></i>
+            <span>Save</span>
+          </button>
+        </div>
         <div class="files-app__editor" id="files-app-editor" role="presentation"></div>
         <div class="files-app__status" id="files-app-status" role="status" aria-live="polite"></div>
       </main>
@@ -79,6 +63,7 @@
   <script src="/ace/ace.js"></script>
   <script src="/ace/ext-modelist.js"></script>
   <script src="/files-app/app.js"></script>
+  <script src="/files-app/open-folder.js"></script>
   <script>
     window.FilesApp.init({
       workspace: <%- JSON.stringify(workspaceSlug) %>,

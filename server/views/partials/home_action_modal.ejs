@@ -76,13 +76,6 @@ const homeActionsShareExternalReadyUrls = item && Array.isArray(item.external_re
             <i class='fa-regular fa-eye' aria-hidden='true'></i>
             <span>Open without launching</span>
           </button>
-          <button type='button' class='home-mode-command home-browse' data-src='<%= item.dev_url %>'>
-            <i class='fa-solid fa-code' aria-hidden='true'></i>
-            <span>Open dev mode</span>
-            <% if (item.terminal_online_count > 0) { %>
-              <span class='home-actions-count'><%= item.terminal_online_count %> online</span>
-            <% } %>
-          </button>
           <% if (homeActionsSettingsHref) { %>
             <a class='home-mode-command' href='<%= homeActionsSettingsHref %>'>
               <i class='fa-solid fa-gear' aria-hidden='true'></i>

@@ -4598,7 +4598,7 @@
       if (ui.intent === 'create_app') {
         setSubmissionState(ui, {
           title: 'Creating app...',
-          description: 'Setting up the new app and preparing the dev page.',
+          description: 'Setting up the new app and preparing its page.',
           label: files.length ? 'Uploading files' : 'Preparing app workspace',
           detail: files.length
             ? 'Uploading your files, then creating the app folder and first git commit.'
@@ -4612,7 +4612,7 @@
       if (ui.intent === 'create_app') {
         setSubmissionState(ui, {
           title: 'Creating app...',
-          description: 'Setting up the new app and preparing the dev page.',
+          description: 'Setting up the new app and preparing its page.',
           label: 'Preparing app workspace',
           detail: 'Creating the app folder, starter files, and first git commit. This usually takes a few seconds.',
           confirmLabel: 'Working...'
@@ -4635,8 +4635,8 @@
         }
         setSubmissionState(ui, {
           title: 'Opening app...',
-          description: 'The app is ready. Opening the dev page now.',
-          label: 'Opening dev page',
+          description: 'The app is ready. Opening it now.',
+          label: 'Opening the app',
           detail: 'Redirecting to the new app.',
           confirmLabel: 'Opening...'
         });

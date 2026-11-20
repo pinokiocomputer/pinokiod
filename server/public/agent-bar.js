@@ -1185,7 +1185,7 @@
           throw new Error(payload && payload.error ? payload.error : 'Failed to create app.');
         }
         if (handOver('create_app', payload, tool)) return;
-        setStatus('Opening dev page', 'Redirecting to the new app.');
+        setStatus('Opening the app', 'Redirecting to the new app.');
         api.navigate(payload.url);
       } catch (error) {
         fail(error, 'Failed to continue.');

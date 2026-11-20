@@ -30,6 +30,8 @@ const registerFileRoutes = require('./routes/files')
 const registerAppRoutes = require('./routes/apps')
 const registerConnectRoutes = require('./routes/connect')
 const registerGithubAuthRoutes = require('./routes/github_auth')
+const registerGitPageRoutes = require('./routes/git_page')
+const AppRunTabs = require('./lib/app_run_tabs')
 const ServerAutolaunch = require('./autolaunch')
 const Git = require("../kernel/git")
 const TerminalApi = require('../kernel/api/terminal')
@@ -1855,7 +1857,7 @@ class Server {
     let autoselect
     let run_tab
     if (type === "run") {
-      if (options && options.no_autoselect) {
+      if ((options && options.no_autoselect) || AppRunTabs.chosen(req)) {
         run_tab = "/v/" + name
         autoselect = false
       } else {
@@ -2004,6 +2006,7 @@ class Server {
       editor_tab: editor_tab,
       dev_initial_tab,
       vault_initial_reveal,
+      ...AppRunTabs.locals(req, type, config),
       config,
       protection_enabled: protectionPreference ? protectionPreference.protection_enabled !== false : false,
       autolaunch_app: autolaunchAppState,
@@ -12638,6 +12641,10 @@ class Server {
         agent: req.agent
       })
     })
+    registerGitPageRoutes(this.app, {
+      kernel: this.kernel,
+      getPageContext: (req) => ({ theme: this.theme, agent: req.agent })
+    })
     /*
     *  GET /connect/x
     *  GET /connect/discord
@@ -16412,10 +16419,10 @@ class Server {
       await this.chrome(req, res, "launch")
     }))
     this.app.get("/pinokio/browser/:name/dev", ex(async (req, res) => {
-      await this.chrome(req, res, "browse")
+      AppRunTabs.redirectDev(req, res)
     }))
     this.app.get("/pinokio/browser/:name/browse", ex(async (req, res) => {
-      await this.chrome(req, res, "browse")
+      AppRunTabs.redirectDev(req, res)
     }))
     this.app.get("/pinokio/browser/:name", ex(async (req, res) => {
       await this.chrome(req, res, "run")
@@ -16459,13 +16466,13 @@ class Server {
       })
     }))
     this.app.get("/p/:name/dev", ex(async (req, res) => {
-      await this.chrome(req, res, "browse")
+      AppRunTabs.redirectDev(req, res)
     }))
     this.app.get("/p/:name/files", ex(async (req, res) => {
-      res.redirect(`/p/${encodeURIComponent(req.params.name)}/dev?pinokio_dev_tab=files`)
+      AppRunTabs.redirectDev(req, res, "files")
     }))
     this.app.get("/p/:name/browse", ex(async (req, res) => {
-      await this.chrome(req, res, "browse")
+      AppRunTabs.redirectDev(req, res)
     }))
     this.app.get("/p/:name/snapshot_status", ex(async (req, res) => {
       let d = Date.now()

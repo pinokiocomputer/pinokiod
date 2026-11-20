@@ -1,0 +1,50 @@
+/* The Files page has no header. Its buttons sit in the bar that holds the
+   open-file tabs: at the left, the one that hides or shows the file list (on a
+   phone, "back to files" instead); at the right, File Explorer (opens the
+   folder selected in the file list) and Save. */
+.files-app__tabbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+.files-app__tabbar .files-app__tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-bottom: none;
+}
+/* with no file open the tab list hides itself; keep its room so the buttons stay at the right */
+.files-app__tabbar .files-app__tabs:empty {
+  display: block;
+  min-height: 30px;
+}
+.files-app__tabbar .files-app__meta,
+.files-app__tabbar .files-app__save,
+.files-app__tabbar .files-app__mobile-back,
+.files-app__tabbar .files-app__sidebar-toggle {
+  flex: 0 0 auto;
+}
+/* On a phone the file list and the editor take turns. The bar stays above the
+   file list too, so Save and File Explorer are there in both. */
+.files-app.files-app--mobile[data-mobile-view='list'] .files-app__main {
+  display: block;
+  flex: 0 0 auto;
+  order: -1;
+}
+.files-app.files-app--mobile[data-mobile-view='list'] .files-app__editor,
+.files-app.files-app--mobile[data-mobile-view='list'] .files-app__status {
+  display: none;
+}
+/* an ordinary button in the bar, not a tab floating over the edge of the file list */
+.files-app__tabbar .files-app__sidebar-toggle {
+  position: static;
+  transform: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  box-shadow: none;
+}
