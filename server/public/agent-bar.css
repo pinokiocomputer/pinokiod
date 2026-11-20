@@ -180,6 +180,16 @@ header.navheader.agent-bar-raised {
   background: var(--agent-bar-chip);
   color: var(--agent-bar-text);
 }
+/* it opens a list: the same caret as the agent picker beside it */
+.agent-bar__running::after {
+  content: "\f078";
+  font-family: "Font Awesome 7 Free";
+  font-weight: 900;
+  font-size: 8px;
+  line-height: 1;
+  margin-left: -2px;
+  opacity: 0.6;
+}
 .agent-bar__dot {
   width: 7px;
   height: 7px;

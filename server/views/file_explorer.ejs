@@ -578,10 +578,6 @@ document.addEventListener("click", async (e) => {
         socket.close()
         target.querySelector("i.fa-stop").className = "fa-solid fa-check"
         target.querySelector("i.fa-spin").classList.add("hidden")
-        n.Noty({
-          text: `stopped ${src}`,
-          silent: true
-        })
         setTimeout(() => {
           location.href = location.href
         }, 1000)

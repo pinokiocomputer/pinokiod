@@ -3803,10 +3803,6 @@ document.addEventListener("click", async (e) => {
           if (resultSpinIcon) {
             resultSpinIcon.classList.add("hidden")
           }
-          n.Noty({
-            text: `stopped`,
-            silent: true
-          })
           setTimeout(() => {
             location.href = location.href
           }, 500)
@@ -3825,10 +3821,6 @@ document.addEventListener("click", async (e) => {
           if (resultSpinIcon) {
             resultSpinIcon.classList.add("hidden")
           }
-          n.Noty({
-            text: `stopped ${src}`,
-            silent: true
-          })
           setTimeout(() => {
             if (typeof refreshHomeStatusOnce === "function") {
               const stoppedLine = target.closest(".home-app-line")
