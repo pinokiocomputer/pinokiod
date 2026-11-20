@@ -131,6 +131,20 @@ test('a click on a row\'s button points the bar at that app and does not open th
   assert.deepEqual(p.posts, [])
 })
 
+test('the remembered agent is shown as soon as the page opens, before the bar is used', async (t) => {
+  const p = await home(t)
+  assert.equal(p.bar.tool().value, 'codex')
+  assert.match(p.root.querySelector('.agent-bar__agent').textContent, /Codex/)
+  assert.equal(p.root.dataset.engaged, 'false')
+})
+
+test('the click is the first thing done in the bar: the remembered agent is shown, not only used', async (t) => {
+  const p = await home(t)
+  await p.click(p.askButton('demo'))
+  assert.equal(p.bar.tool().value, 'codex')
+  assert.match(p.root.querySelector('.agent-bar__agent').textContent, /Codex/)
+})
+
 test('the open view has a chip with the app\'s name and icon; its x makes it an ordinary Ask', async (t) => {
   const p = await home(t)
   await p.click(p.askButton('demo'))

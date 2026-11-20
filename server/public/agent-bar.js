@@ -1008,7 +1008,9 @@
     api.refresh = () => render();
     // the modes and choosing one, for the row that names them all (agent-bar-modes.js)
     api.modes = () => Object.keys(ITEMS).map((key) => ({ key, label: ITEMS[key].label }));
-    api.choose = (key) => { setItem(key); focusInputAtEnd(); };
+    // (This can be the first thing done in the bar, so the agents are read here
+    // too: going to the text afterwards no longer does it, the bar is already in use.)
+    api.choose = (key) => { loadTools(); setItem(key); focusInputAtEnd(); };
 
     function toggleMenu(which) {
       if (state.busy) return;
@@ -1454,6 +1456,9 @@
 
     render();
     syncActive();
+    // The agents are read as the bar goes in, so the one that is remembered is
+    // shown from the start, not only once the bar is first used.
+    loadTools();
     return true;
   }
 
