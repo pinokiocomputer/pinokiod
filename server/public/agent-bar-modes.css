@@ -1,0 +1,78 @@
+/* The agent bar's modes, all named at once (agent-bar-modes.js).
+
+   In the open view on a desktop (data-compose "place" or "centre") the row is
+   the first row of the box, above the face and the text, and the mode chip is
+   not shown. data-modes="menu" on .agent-bar says the box is too narrow for the
+   four names: the row is then out of sight, still laid out so it can be
+   measured, and the chip is back. */
+.agent-bar-modes {
+  display: none;
+}
+html .agent-bar.agent-bar--modes[data-compose="place"] .agent-bar-modes,
+html .agent-bar.agent-bar--modes[data-compose="centre"] .agent-bar-modes {
+  /* before the face and the text (see the rows' order in agent-bar-compose.css) */
+  order: 0;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  box-sizing: border-box;
+  min-height: 44px;
+  /* from the box's top edge, and as far left as the face */
+  margin: -12px -12px 0;
+  padding: 0 12px;
+  animation: agent-bar-modes-in 220ms linear;
+}
+html .agent-bar.agent-bar--modes[data-compose="centre"] .agent-bar-modes {
+  margin: -14px -16px 0;
+  padding: 0 16px;
+}
+html .agent-bar.agent-bar--modes[data-compose="place"]:not([data-modes="menu"]) .agent-bar__scope,
+html .agent-bar.agent-bar--modes[data-compose="centre"]:not([data-modes="menu"]) .agent-bar__scope {
+  display: none;
+}
+html .agent-bar.agent-bar--modes[data-modes="menu"] .agent-bar-modes {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  animation: none;
+}
+
+/* every name is the chip's size; only the one in use has its pill */
+.agent-bar-modes__item {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--agent-bar-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.agent-bar-modes__item:hover {
+  color: var(--agent-bar-text);
+}
+.agent-bar-modes__item[aria-checked="true"] {
+  background: var(--agent-bar-chip);
+  color: var(--agent-bar-text);
+}
+.agent-bar-modes__item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@keyframes agent-bar-modes-in {
+  from { opacity: 0; }
+  45% { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .agent-bar.agent-bar--modes .agent-bar-modes {
+    animation: none;
+  }
+}

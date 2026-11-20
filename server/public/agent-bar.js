@@ -986,6 +986,9 @@
     api.leave = leave;
     api.tool = selectedTool;
     api.hint = () => ITEMS[state.item].placeholder;
+    // the modes and choosing one, for the row that names them all (agent-bar-modes.js)
+    api.modes = () => Object.keys(ITEMS).map((key) => ({ key, label: ITEMS[key].label }));
+    api.choose = (key) => { setItem(key); focusInputAtEnd(); };
 
     function toggleMenu(which) {
       if (state.busy) return;

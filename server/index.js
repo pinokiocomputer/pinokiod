@@ -10673,11 +10673,13 @@ class Server {
       const baseUrl = `${protocol}://${host}`
 
       const wantsCreatePage = Object.prototype.hasOwnProperty.call(req.query, 'create')
-      const initialUrl = new URL(wantsCreatePage ? '/create/page' : '/home', baseUrl)
+      // `page` is one of Pinokio's own pages to show in this window instead of home
+      const startPage = typeof req.query.page === 'string' && /^\/[^/\\]/.test(req.query.page) ? req.query.page : ''
+      const initialUrl = new URL(startPage || (wantsCreatePage ? '/create/page' : '/home'), baseUrl)
       const defaultUrl = new URL('/home', baseUrl)
 
       for (const [key, value] of Object.entries(req.query)) {
-        if (key === 'session' || key === 'create') {
+        if (key === 'session' || key === 'create' || key === 'page') {
           continue
         }
         if (Array.isArray(value)) {

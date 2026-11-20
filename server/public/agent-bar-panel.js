@@ -605,7 +605,9 @@
     moreRow('Open in a new tab', 'fa-solid fa-arrow-up-right-from-square', () => {
       const session = win.session;
       const url = session && (session.tabUrl || session.fullUrl || session.url);
-      if (url) whenRunning(session, () => window.open(url, '_blank', 'noopener'));
+      // opened inside a top-level Pinokio window, which in the desktop app is what
+      // carries the bar the window is dragged by
+      if (url) whenRunning(session, () => window.open(`/?page=${encodeURIComponent(url)}`, '_blank', 'noopener'));
     });
     // the session page's own appearance button, pressed from here (see embed below). Its
     // "sync size" button has no row: Refresh reloads the page, which sends the size too.
