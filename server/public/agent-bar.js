@@ -244,6 +244,7 @@
   // The agent menu's rows: agents by name, then desktop apps. `pick(tool)` is
   // called with the one that was chosen.
   function agentMenuRows(menu, tools, loaded, current, pick) {
+    if (window.PinokioAgentMenu) return window.PinokioAgentMenu.fill(menu, tools, loaded, current, pick);
     const byLabel = (a, b) => String(a.label).toLowerCase().localeCompare(String(b.label).toLowerCase());
     const addTool = (tool) => menu.appendChild(menuRow(toolIcon(tool), tool.label, '', tool.value === current, () => pick(tool)));
     menu.appendChild(el('div', 'agent-bar__menu-title', 'Runs with'));

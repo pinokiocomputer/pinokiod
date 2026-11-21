@@ -1,0 +1,154 @@
+/* The agent menu (agent-bar-agents.js): a search box and two tabs on top that
+   stay put, and the list under them, which scrolls on its own. (The bar's other
+   menus use the same box, hence the data-menu.) */
+.agent-bar .agent-bar__menu.agent-menu[data-menu="agent"] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.agent-menu__head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 6px 4px;
+  border-bottom: 1px solid transparent;
+}
+.agent-menu.is-scrolled .agent-menu__head {
+  border-bottom-color: var(--agent-bar-border);
+}
+.agent-menu__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 6px 6px;
+}
+.agent-menu__head[hidden] + .agent-menu__list {
+  padding-top: 6px;
+}
+.agent-menu .agent-bar__row.is-active {
+  background: var(--agent-bar-chip);
+}
+
+/* search */
+.agent-menu__search {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 4px 0 9px;
+  border-radius: 8px;
+  background: var(--agent-bar-chip);
+  color: var(--agent-bar-muted);
+  cursor: text;
+}
+.agent-menu__search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--agent-bar-border-strong);
+}
+.agent-menu__glass {
+  flex: none;
+  font-size: 11px;
+}
+.agent-bar .agent-menu__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--agent-bar-text);
+  font: 400 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.agent-bar .agent-menu__input::placeholder {
+  color: var(--agent-bar-muted);
+  opacity: 1;
+}
+.agent-bar .agent-menu__clear {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 11px;
+  color: var(--agent-bar-muted);
+}
+.agent-bar .agent-menu__clear:hover {
+  background: var(--agent-bar-chip-hover);
+}
+
+/* tabs: Terminal and Desktop, each with its count */
+.agent-menu__tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--agent-bar-chip);
+}
+.agent-bar .agent-menu__tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--agent-bar-muted);
+}
+.agent-bar .agent-menu__tab[aria-selected="true"] {
+  background: var(--agent-bar-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+  color: var(--agent-bar-text);
+}
+body.dark .agent-bar .agent-menu__tab[aria-selected="true"] {
+  background: #4a4b4d;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.agent-bar .agent-menu__tab:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--agent-bar-border-strong);
+}
+.agent-menu__tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-menu__count {
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--agent-bar-muted);
+}
+
+/* A touch screen zooms into a field whose text is smaller than 16px. */
+@media (pointer: coarse) {
+  .agent-bar .agent-menu__input {
+    font-size: 16px;
+  }
+}
+/* the full-screen view on a phone (agent-bar-compose.js): its rows are taller */
+html .agent-bar.agent-compose[data-compose="screen"] .agent-menu__search {
+  height: 40px;
+}
+html .agent-bar.agent-compose[data-compose="screen"] .agent-menu__tab {
+  height: 32px;
+  font-size: 14px;
+}
