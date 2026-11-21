@@ -1014,6 +1014,15 @@
     // (This can be the first thing done in the bar, so the agents are read here
     // too: going to the text afterwards no longer does it, the bar is already in use.)
     api.choose = (key) => { loadTools(); setItem(key); focusInputAtEnd(); };
+    // the agent picked from outside the bar, as a row of its agent menu picks it
+    // and remembers it (the Plugins page's "Open in", through agent-bar-about.js)
+    api.useTool = (value) => {
+      if (!value) return;
+      setStoredTool(value);
+      if (state.tools.some((tool) => tool.value === value)) state.tool = value;
+      loadTools();
+      render();
+    };
 
     function toggleMenu(which) {
       if (state.busy) return;

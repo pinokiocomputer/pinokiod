@@ -19,6 +19,9 @@
 //                With nothing typed and nothing attached there is no request:
 //                the agent just starts in the app's folder, as on the app's page.
 //
+// A plugin's "Open in" on the Plugins page points the bar the same way, with
+// that plugin as the agent (PinokioAgentBar.pointAt).
+//
 // The bar draws itself (agent-bar.js); this file only holds which app it is
 // pointed at and readies the send. On PinokioAgentBar it replaces `about`.
 (function (window, document) {
@@ -121,6 +124,16 @@
     sync();
   }
 
+  // The Plugins page's "Open in" (plugin-detail.js) points the bar at an app,
+  // with that plugin as the agent: the same as a row's button, without the button.
+  function point(next, toolValue) {
+    if (isBusy()) return;
+    bar.useTool(toolValue);
+    app = next;
+    bar.choose('ask');
+    sync();
+  }
+
   // The user took the app off: an ordinary Ask, the cursor still in the text.
   function unpoint() {
     if (!app || isBusy()) return;
@@ -179,6 +192,7 @@
       root = null;
       return;
     }
+    bar.pointAt = point;
     bar.about = {
       app: () => app,
       prepare,

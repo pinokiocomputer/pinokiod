@@ -434,9 +434,9 @@
           <div class="plugin-modal-heading">
             <div class="plugin-modal-title-row">
               ${pluginArt}
-              <h3 id="plugin-modal-title">Run ${escapeHtml(pluginTitle)}</h3>
+              <h3 id="plugin-modal-title">Open ${escapeHtml(pluginTitle)} in…</h3>
             </div>
-            <p class="url-modal-description plugin-modal-description" id="plugin-modal-description">Choose a project to launch this plugin in.</p>
+            <p class="url-modal-description plugin-modal-description" id="plugin-modal-description">Choose a project to ask about with this plugin.</p>
           </div>
           <button type="button" class="url-modal-close plugin-modal-close" aria-label="Close">&times;</button>
         </div>
@@ -616,6 +616,16 @@
         alert("Select a project to continue.");
         return;
       }
+      // The agent bar at the top of this page opens on Ask about that app, with
+      // this plugin as the agent; nothing starts until the Ask is sent. A page
+      // without the bar opens the app's page, as before.
+      const bar = window.PinokioAgentBar;
+      if (bar && typeof bar.pointAt === "function") {
+        closeModal();
+        const tool = bar.helpers.mapPluginMenuToTools([{ href: plugin.pluginPath }])[0];
+        bar.pointAt({ id: app.name, name: app.title || app.name, folder: app.cwd, icon: app.icon }, tool ? tool.value : "");
+        return;
+      }
       const target = buildPluginLaunchTarget(app);
       if (!target) {
         closeModal();
@@ -664,11 +674,11 @@
 
     return {
       open() {
-        titleEl.textContent = plugin && plugin.title ? `Run ${plugin.title}` : "Run Plugin";
+        titleEl.textContent = plugin && plugin.title ? `Open ${plugin.title} in…` : "Open plugin in…";
         if (state.apps.length === 0) {
           descriptionEl.textContent = "No projects found under ~/pinokio/api. Create or download a project to continue.";
         } else {
-          descriptionEl.textContent = "Choose a project to launch this plugin in.";
+          descriptionEl.textContent = "Choose a project to ask about with this plugin.";
         }
         renderList("");
         dropdownEl.style.display = "grid";
