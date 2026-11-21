@@ -44,6 +44,12 @@ class URI {
     const uri = this.build(req.params)
     ondata({ raw: `\r\nopening uri: ${uri}\r\n` })
     const result = await Util.openURI(uri)
+    // The system refused the link (most often: no app is installed for it). The
+    // step fails, so the script stops here and does not report a launch.
+    if (result && result.ok === false) {
+      const scheme = uri.slice(0, Math.max(0, uri.indexOf(':')))
+      throw new Error(`Nothing on this computer could open the ${scheme}: link. The app for it may not be installed.\n${result.error || ''}`.trim())
+    }
     return { uri, result }
   }
 }

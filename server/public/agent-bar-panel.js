@@ -793,6 +793,8 @@
   // its session's page keeps it.
   function open(session, options) {
     const settings = options || {};
+    // a desktop app's launch has a card of its own and no window (agent-bar-launch.js)
+    if (settings.launchUrl && !settings.window && window.PinokioAgentBarLaunch && window.PinokioAgentBarLaunch.take(session, settings.launchUrl, { tools, open, show })) return;
     syncTop();
     let tab = tabOf(session.key);
     const fresh = !tab || !tab.open;

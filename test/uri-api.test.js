@@ -98,3 +98,26 @@ test('uri.open dispatches the exact built URI to Util.openURI', async () => {
     Util.openURI = originalOpenURI
   }
 })
+
+test('uri.open fails the step when the system could not open the link', async () => {
+  const api = new URI()
+  const originalOpenURI = Util.openURI
+  const printed = []
+
+  Util.openURI = async () => ({ ok: false, error: 'open exited with code 1' })
+
+  try {
+    await assert.rejects(
+      api.open({ params: { uri: 'codex://new', params: { path: '/tmp/demo' } } }, (packet) => printed.push(packet)),
+      (error) => {
+        assert.match(error.message, /could open the codex: link/)
+        assert.match(error.message, /may not be installed/)
+        assert.match(error.message, /open exited with code 1/)
+        return true
+      }
+    )
+    assert.equal(printed.length, 1)
+  } finally {
+    Util.openURI = originalOpenURI
+  }
+})

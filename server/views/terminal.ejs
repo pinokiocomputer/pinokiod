@@ -1916,6 +1916,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         this.eventPanelStopPending = false
         this.resizeSync.reset()
         this.socket.run(payload, async (packet) => {
+          // what a page showing this one in a frame cannot see otherwise (agent-bar-launch.js)
+          if (packet.type === "error" || packet.type === "notify" || packet.type === "process.wait.start") refreshParent({ type: "pinokio:session-step", step: packet.type, data: packet.data })
           if (packet.type === 'start') {
             refreshParent(packet)
             reloadMemory()
