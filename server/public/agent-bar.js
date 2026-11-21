@@ -285,7 +285,7 @@
   }
 
   // The keyboard and click-away behaviour of a bar. `bar` is the bar's own
-  // { isBusy, hasMenu, closeMenu, leave, fit }.
+  // { isBusy, hasMenu, closeMenu, leave, fit, trigger }.
   function bindBar(root, inner, bar) {
     // Keys typed in the bar must not reach page shortcuts.
     ['keydown', 'keypress', 'keyup'].forEach((type) => {
@@ -308,6 +308,8 @@
     // menu away. On a phone the box is the whole screen, so there is no outside.
     document.addEventListener('pointerdown', (event) => {
       const at = event.target;
+      // An external trigger handles opening and closing on its own click.
+      if (bar.trigger && at.closest?.(bar.trigger)) return;
       if (!inner.contains(at)) bar.leave();
       else if (bar.hasMenu() && !(at.closest && at.closest('.agent-bar__menu, button'))) bar.closeMenu();
     }, true);
@@ -1380,6 +1382,7 @@
     });
     go.addEventListener('click', submit);
     bindBar(root, inner, {
+      trigger: '.home-ask-button',
       isBusy: () => state.busy,
       hasMenu: () => Boolean(state.menu),
       closeMenu: () => { state.menu = null; render(); },

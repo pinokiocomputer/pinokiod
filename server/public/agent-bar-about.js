@@ -9,6 +9,7 @@
 //                ("Ask · <app>"), the empty text ("Ask Pinokio about <app>…"),
 //                what the face says in the open view, and a chip with the
 //                app's icon and name at the left of the open view's bottom row.
+//   click again  -> close the view, keeping the app and the draft.
 //   the chip's x, or another mode -> an ordinary Ask again.
 //   send      -> the same request the app's own page sends for "Ask Pinokio
 //                about <app>" (POST /brain/ask with `app`), so the agent starts
@@ -35,12 +36,19 @@
   let chipIcon = null;
   let chipName = null;
   let chipX = null;
+  let activeButton = null;
   // { id, name, folder, icon }: the app's folder name, what it is called, the
   // folder's full path and its icon's address
   let app = null;
 
   const isBusy = () => Boolean(root) && root.dataset.busy === 'true';
   const onAsk = () => Boolean(root) && root.dataset.item === 'ask';
+  const isEngaged = () => root.dataset.engaged === 'true';
+
+  function setExpanded(button, expanded) {
+    button.classList.toggle('is-open', expanded);
+    button.setAttribute('aria-expanded', String(expanded));
+  }
 
   // The chip sits in the open view's bottom row (made by agent-bar-compose.js,
   // possibly after this file runs), at the left, after the mode chip.
@@ -80,6 +88,10 @@
     if (!root) return;
     // another mode: an Ask pointed at an app is no longer what the bar shows
     if (app && !onAsk()) app = null;
+    if (activeButton) {
+      setExpanded(activeButton, Boolean(app) && isEngaged());
+      if (!app) activeButton = null;
+    }
     if (!placeChip()) return;
     setHidden(chip, !app);
     if (!app) return;
@@ -92,13 +104,21 @@
     chipX.disabled = isBusy();
   }
 
-  // Point the bar at an app: Ask, the cursor in the text.
-  function point(next) {
-    if (!root || isBusy() || !next || !next.id || !next.folder) return false;
+  function toggle(button) {
+    if (!root || isBusy()) return;
+    const next = fromButton(button);
+    if (!next.id || !next.folder) return;
+    if (onAsk() && isEngaged() && app?.folder === next.folder) {
+      bar.leave();
+      button.focus();
+      sync();
+      return;
+    }
+    if (activeButton && activeButton !== button) setExpanded(activeButton, false);
+    activeButton = button;
     app = next;
     bar.choose('ask');
     sync();
-    return true;
   }
 
   // The user took the app off: an ordinary Ask, the cursor still in the text.
@@ -155,7 +175,7 @@
     // the home bar only; an app's page has its own bar, which is about that app already
     if (!document.body || document.body.classList.contains('app-page')) return;
     root = document.querySelector('.agent-bar');
-    if (!root || typeof bar.choose !== 'function' || typeof bar.refresh !== 'function') {
+    if (!root || typeof bar.choose !== 'function' || typeof bar.refresh !== 'function' || typeof bar.leave !== 'function') {
       root = null;
       return;
     }
@@ -170,7 +190,7 @@
     };
     new MutationObserver(sync).observe(root, {
       attributes: true,
-      attributeFilter: ['data-item', 'data-busy', 'data-compose', 'data-about'],
+      attributeFilter: ['data-item', 'data-busy', 'data-compose', 'data-about', 'data-engaged'],
     });
     sync();
   }
@@ -192,7 +212,7 @@
     if (!button) return;
     event.preventDefault();
     event.stopPropagation();
-    point(fromButton(button));
+    toggle(button);
   }, true);
   // (and Enter or Space on the button is the button's, not the row's)
   document.addEventListener('keydown', (event) => {

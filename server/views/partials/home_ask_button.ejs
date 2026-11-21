@@ -9,7 +9,7 @@
   const askLabel = `Ask Pinokio about ${askName}`;
 %>
 <% if (askApp) { %>
-<button class='btn home-icon-btn home-ask-button' type='button' data-ask-app="<%= askApp %>" data-ask-folder="<%= askFolder %>" data-ask-name="<%= askName %>" data-ask-icon="<%= askIcon %>" title="<%= askLabel %>" aria-label="<%= askLabel %>">
+<button class='btn home-icon-btn home-ask-button' type='button' data-ask-app="<%= askApp %>" data-ask-folder="<%= askFolder %>" data-ask-name="<%= askName %>" data-ask-icon="<%= askIcon %>" title="<%= askLabel %>" aria-label="<%= askLabel %>" aria-expanded="false">
   <i class="fa-regular fa-comment" aria-hidden="true"></i>
 </button>
 <% } %>

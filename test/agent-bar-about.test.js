@@ -131,6 +131,42 @@ test('a click on a row\'s button points the bar at that app and does not open th
   assert.deepEqual(p.posts, [])
 })
 
+test('pressing the same row button closes and reopens the bar with its draft', async (t) => {
+  const p = await home(t)
+  const button = p.askButton('demo')
+  const icon = button.querySelector('i')
+  const clickIcon = async () => {
+    icon.dispatchEvent(new p.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
+    button.focus()
+    await p.settle()
+    await p.click(icon)
+  }
+
+  await clickIcon()
+  assert.equal(p.root.dataset.compose, 'place')
+
+  p.input.value = 'a draft'
+  await clickIcon()
+  assert.equal(p.root.dataset.compose, undefined)
+  assert.equal(button.getAttribute('aria-expanded'), 'false')
+  assert.ok(!button.classList.contains('is-open'))
+  assert.equal(p.document.activeElement, button)
+
+  await clickIcon()
+  assert.equal(p.root.dataset.compose, 'place')
+  assert.equal(button.getAttribute('aria-expanded'), 'true')
+  assert.ok(button.classList.contains('is-open'))
+  assert.equal(p.root.dataset.about, 'demo')
+  assert.equal(p.input.value, 'a draft')
+  assert.deepEqual(p.rowClicks, [])
+  assert.deepEqual(p.posts, [])
+
+  p.document.body.dispatchEvent(new p.window.MouseEvent('pointerdown', { bubbles: true }))
+  await p.settle()
+  assert.equal(p.root.dataset.compose, undefined)
+  assert.equal(button.getAttribute('aria-expanded'), 'false')
+})
+
 test('the remembered agent is shown as soon as the page opens, before the bar is used', async (t) => {
   const p = await home(t)
   assert.equal(p.bar.tool().value, 'codex')
@@ -169,6 +205,8 @@ test('another row\'s button points the bar at the other app', async (t) => {
   await p.click(p.askButton('demo'))
   await p.click(p.askButton('other'))
   assert.equal(p.root.dataset.about, 'other')
+  assert.equal(p.askButton('demo').getAttribute('aria-expanded'), 'false')
+  assert.equal(p.askButton('other').getAttribute('aria-expanded'), 'true')
   assert.equal(p.label(), 'Ask · Other')
   // no icon: the chip shows the name alone
   assert.equal(p.chip().querySelector('.agent-bar__about-icon').hidden, true)
