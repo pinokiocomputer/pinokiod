@@ -1944,14 +1944,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             refreshParent(packet)
             pluginTerminalDiscoveryRefresher.markActivity()
             // set the current shell id
-            const previousShellId = shell_id
             if (packet.data.id) {
               shell_id = packet.data.id
               this.flushPendingInput()
             }
-            if (!previousShellId && shell_id) {
-              this.resizeSync.sendInitial()
-            }
+            this.resizeSync.shellSeen(shell_id)
             if (packet.data.raw) {
               this.writeBatched(packet.data.raw)
             } else if (packet.data.json) {

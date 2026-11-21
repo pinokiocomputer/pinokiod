@@ -689,9 +689,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               if (!previousShellId) {
                 this.flushPendingInput()
               }
-              if (!previousShellId) {
-                this.resizeSync.sendInitial()
-              }
+              this.resizeSync.shellSeen(shell_id)
               notifyShellSession(shell_id)
             }
             if (packet.data.raw) {

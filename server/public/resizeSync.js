@@ -8,7 +8,8 @@
       lastSize: null,
       initialSent: false,
       suppressNext: false,
-      allowLocalFit: true
+      allowLocalFit: true,
+      lastShellSeen: null
     }
 
     function sameSize(cols, rows) {
@@ -75,6 +76,17 @@
         if (state.initialSent || !state.term) return
         sendResize(state.term.cols, state.term.rows, true)
         state.initialSent = true
+      },
+      // Called with the id of the shell whose output just arrived. A shell the
+      // page has not had output from before is sent the page's size: it was
+      // started at the size its run was launched with, which need not be the
+      // page's size now. Every step of a script run is a new shell. The id a
+      // page is handed when it connects is not counted: it can be the finished
+      // shell of an earlier run, and a size sent there reaches no one.
+      shellSeen: function(id) {
+        if (!id || id === state.lastShellSeen || !state.term) return
+        state.lastShellSeen = id
+        sendResize(state.term.cols, state.term.rows, true)
       },
       handleResizePacket: function(packet) {
         if (!state.term || !packet || !packet.data) return

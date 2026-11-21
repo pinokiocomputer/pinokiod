@@ -339,13 +339,10 @@ async function displayResults(config) {
       }
     } else if (packet.type === "stream") {
       // set the current shell id
-      const previousShellId = shell_id
       if (packet.data.id) {
         shell_id = packet.data.id
       }
-      if (!previousShellId && shell_id) {
-        resizeSync.sendInitial()
-      }
+      resizeSync.shellSeen(shell_id)
       if (packet.data.raw) {
         write(packet.data.raw)
       } else if (packet.data.json) {
