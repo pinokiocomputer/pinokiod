@@ -373,3 +373,50 @@ test('the dock: a launch the card hands back opens in a window', { timeout: 5000
   assert.ok(frame, 'the session\'s page is in a dock window')
   assert.equal(new URL(frame.src).pathname, '/pinokio/run/plugin/codex-desktop/pinokio.js')
 })
+
+// ---- a launch with a request ----
+const LINE = 'My message is in .pinokio-sessions/s1/request.md. Read it and respond as if I had typed it here.'
+const withRequest = (address) => `${address}&prompt=${encodeURIComponent(LINE)}`
+
+test('a desktop app opened with a request: the card stays, with the request to copy, whatever the plugin did with it', { timeout: 5000 }, async (t) => {
+  // a plugin that hands the request to the app, and one that leaves it out
+  const launches = [
+    [DESKTOP, 'Codex Desktop', { method: 'uri.open', params: { uri: 'codex://new', params: { prompt: LINE } } }],
+    ['/pinokio/run/plugin/cursor/pinokio.js?cwd=%2Fhome%2Fapi%2Fdemo', 'Cursor', { method: 'exec', params: { message: 'cursor .' } }],
+  ]
+  for (const [address, name, step] of launches) {
+    const p = await page(t)
+    const copied = []
+    Object.defineProperty(p.window.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { copied.push(text) } } })
+    p.launch.take(Object.assign({}, p.session, { key: name }), withRequest(address), p.dock)
+    await p.loaded()
+    p.tell({ type: 'start', data: step })
+    p.tell({ type: 'disconnect' })
+    assert.equal(p.text('.agent-launch__title'), `Opened in ${name}`)
+    assert.equal(p.text('.agent-launch__sub'), 'If your message isn\'t in the chat, copy it and paste it.')
+    assert.deepEqual(p.buttons(), ['Copy message'])
+    assert.equal(p.card().querySelector('.agent-launch__close').hidden, false)
+    assert.equal(p.card().querySelector('.agent-launch__timer').hidden, true)
+    // it does not close by itself
+    await pause(p.window, 450)
+    assert.equal(p.card().dataset.open, 'true')
+
+    p.press('Copy message')
+    await pause(p.window, 10)
+    assert.deepEqual(copied, [LINE])
+    assert.deepEqual(p.buttons(), ['Copied'])
+
+    p.card().querySelector('.agent-launch__close').click()
+    assert.equal(p.card().dataset.open, 'false')
+  }
+})
+
+test('a launch without a request is not asked to copy anything', { timeout: 5000 }, async (t) => {
+  const p = await page(t)
+  p.launch.take(Object.assign({}, p.session, { key: 'cursor' }), '/pinokio/run/plugin/cursor/pinokio.js?cwd=%2Fhome%2Fapi%2Fdemo', p.dock)
+  await p.loaded()
+  p.tell({ type: 'start', data: { method: 'exec', params: { message: 'cursor .' } } })
+  p.tell({ type: 'disconnect' })
+  assert.equal(p.text('.agent-launch__sub'), 'Carry on there.')
+  assert.deepEqual(p.buttons(), [])
+})

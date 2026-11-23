@@ -212,6 +212,47 @@
     card.closing = window.setTimeout(() => close(card), times.close);
   }
 
+  // The request line the plugin was started with, if any (the launch address carries it).
+  function requestLine(card) {
+    try {
+      return (new URL(card.launchUrl, window.location.origin).searchParams.get('prompt') || '').trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function copyRequest(card, button) {
+    const line = requestLine(card);
+    const done = (ok) => {
+      button.textContent = ok ? 'Copied' : 'Could not copy';
+      window.setTimeout(() => { button.textContent = 'Copy message'; }, 1800);
+    };
+    const byHand = () => {
+      const area = document.createElement('textarea');
+      area.value = line;
+      area.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (_) {}
+      area.remove();
+      done(ok);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(line).then(() => done(true), byHand);
+    else byHand();
+  }
+
+  // The app is open and the launch had a request. Whether the app took it cannot
+  // be seen from here: a plugin may hand it over and the app still not show it
+  // (signed out, no chat set up, another window). So the card stays, with the
+  // request to copy.
+  function openedWithRequest(card) {
+    draw(card, 'request', `Opened in ${card.name}`, 'If your message isn\'t in the chat, copy it and paste it.', 'check');
+    action(card, 'Copy message', 'agent-launch__primary', (event) => copyRequest(card, event.currentTarget));
+  }
+
   function opened(card, waiting) {
     clearTimers(card);
     // the plugin sits in a step that waits for Stop: the page's own Stop ends it
@@ -220,6 +261,10 @@
         const stop = card.frame.contentDocument.querySelector('.stop');
         if (stop) stop.click();
       } catch (_) {}
+    }
+    if (requestLine(card)) {
+      openedWithRequest(card);
+      return;
     }
     draw(card, 'opened', `Opened in ${card.name}`, 'Carry on there.', 'check');
     closeSoon(card);

@@ -36,6 +36,7 @@
 <script src="/simplemodal.js"></script>
 <script src="/waitmodal.js"></script>
 <script src="/notifyinput.js"></script>
+<script src="/request-strip.js"></script>
 <script src="/report.js"></script>
 <script src="/mark.min.js"></script>
 <script src="/dropzone-min.js"></script>
@@ -1918,6 +1919,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         this.socket.run(payload, async (packet) => {
           // what a page showing this one in a frame cannot see otherwise (agent-bar-launch.js)
           if (packet.type === "error" || packet.type === "notify" || packet.type === "process.wait.start") refreshParent({ type: "pinokio:session-step", step: packet.type, data: packet.data })
+          if (window.PinokioRequestStrip) window.PinokioRequestStrip.step(packet)
           if (packet.type === 'start') {
             refreshParent(packet)
             reloadMemory()
@@ -3222,6 +3224,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         })
         // input the terminal library does not send by itself (see terminal-input.js)
         window.PinokioTerminalInput.attach(term, () => this.socket, () => shell_id)
+        if (window.PinokioRequestStrip) window.PinokioRequestStrip.attach(term)
 
         const fitAddon = new FitAddon.FitAddon();
 //        const searchAddon = new SearchAddon.SearchAddon();
@@ -3250,6 +3253,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         this.resizeSync.sendResize(this.term.cols, this.term.rows)
       });
       this.observer.observe(document.body)
+      // the terminal's own box changes when something is shown above it (request-strip.js)
+      if (document.querySelector("#terminal")) this.observer.observe(document.querySelector("#terminal"))
     }
   }
   <% if (!install_required) { %>

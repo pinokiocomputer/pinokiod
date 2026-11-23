@@ -12,6 +12,17 @@ module.exports = {
       path: "{{args.cwd}}"
     }
   }, {
+    // Cursor's own link for a prompt: it puts the request in the chat box, and
+    // the user sends it. Cursor never runs a prompt from a link by itself.
+    when: "{{which('cursor') && args.prompt}}",
+    method: "uri.open",
+    params: {
+      uri: "cursor://anysphere.cursor-deeplink/prompt",
+      params: {
+        text: "{{args.prompt}}"
+      }
+    }
+  }, {
     when: "{{!which('cursor')}}",
     method: "notify",
     params: {
