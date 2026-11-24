@@ -1,0 +1,45 @@
+/* Agent bar: the apps that match what is typed, as rows inside the open box
+   (agent-bar-search.js). */
+.agent-bar-search__rows {
+  display: none;
+}
+.agent-bar[data-compose] .agent-bar-search__rows:not([hidden]) {
+  /* after the text (which has the same order and comes first in the page) */
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  /* five rows, then it scrolls */
+  max-height: 172px;
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--agent-bar-border);
+  position: relative;
+}
+.agent-bar-search__rows .agent-bar__row {
+  flex: none;
+  color: inherit;
+  cursor: pointer;
+}
+.agent-bar-search__rows .agent-bar__row-label {
+  flex: 0 1 auto;
+}
+.agent-bar-search__folder {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--agent-bar-muted);
+}
+.agent-bar-search__rows .agent-bar__row-note {
+  margin-left: auto;
+}
+
+/* Home's own search box is hidden, not removed: the bar does its job on a
+   desktop-width page, and the class is only set while it does. */
+html.agent-bar-search-home .home-search-form input[type='search'] {
+  display: none;
+}

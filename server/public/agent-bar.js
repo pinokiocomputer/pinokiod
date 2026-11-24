@@ -798,7 +798,8 @@
     const aboutApp = () => (state.item === 'ask' ? api.about.app() : null);
     const hintNow = () => {
       const about = aboutApp();
-      return about ? `Ask Pinokio about ${about.name}…` : ITEMS[state.item].placeholder;
+      // (the bar also finds apps and says so: agent-bar-search.js)
+      return about ? `Ask Pinokio about ${about.name}…` : ((state.item === 'ask' && api.askHint) || ITEMS[state.item].placeholder);
     };
     const promptText = () => (state.item === 'create_plugin' && input.value.startsWith(PLUGIN_PROMPT_SEED)
       ? input.value.slice(PLUGIN_PROMPT_SEED.length)
@@ -1000,6 +1001,7 @@
     // for the compose view (agent-bar-compose.js): leave the bar; the chosen agent;
     // what the empty text says at rest
     api.leave = leave;
+    api.engage = engage;
     api.tool = selectedTool;
     api.hint = hintNow;
     // what the open view's face says, when it is not the mode's own line

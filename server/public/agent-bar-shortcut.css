@@ -1,0 +1,30 @@
+/* Agent bar: the key that takes you to it, shown at the end of the empty bar
+   at rest (agent-bar-shortcut.js). */
+.agent-bar-shortcut__hint {
+  display: none;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--agent-bar-border);
+  border-radius: 5px;
+  font: 500 11px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.02em;
+  color: var(--agent-bar-muted);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+/* only while the bar is at rest and empty */
+.agent-bar:not([data-compose]):not([data-engaged="true"]):not([data-busy="true"]) .agent-bar__input:placeholder-shown ~ .agent-bar-shortcut__hint:not([hidden]) {
+  display: inline-flex;
+}
+/* no keyboard to press it on */
+@media (max-width: 768px), (pointer: coarse) {
+  .agent-bar .agent-bar-shortcut__hint {
+    display: none !important;
+  }
+}
+html.agent-bar-app-phone .agent-bar .agent-bar-shortcut__hint {
+  display: none !important;
+}

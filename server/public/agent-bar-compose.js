@@ -535,10 +535,17 @@
     root.addEventListener('focusin', (event) => {
       if (event.target !== input && !nameInputs.includes(event.target)) return;
       if (open) return;
+      // on arriving at home the cursor is put in the bar, which stays closed (agent-bar-search.js)
+      if (!arriving && typeof host.holdView === 'function' && host.holdView()) return;
       // the bar puts the cursor in the text itself when it takes a link
       show(arriving);
       sync();
     });
+    // opened from outside, with the cursor where it is (agent-bar-search.js)
+    host.view = {
+      show: () => { show(false); sync(); },
+      isOpen: () => open,
+    };
     // send pressed on the bar at rest, in a mode that has a folder name: the bar
     // draws itself next, and the view opens with it
     go.addEventListener('click', () => {
