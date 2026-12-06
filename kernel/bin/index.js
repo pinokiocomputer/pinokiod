@@ -2,6 +2,8 @@ const os = require('os')
 const fs = require('fs')
 const _ = require('lodash')
 const path = require('path')
+const { execFile } = require('child_process')
+const { managedPythonEnv } = require('../python_env')
 const { rimraf } = require('rimraf')
 const { DownloaderHelper } = require('node-downloader-helper');
 const { ProxyAgent } = require('proxy-agent');
@@ -38,6 +40,33 @@ const Util = require("../util")
 //const imageToAscii = require("image-to-ascii");
 
 const Setup = require('./setup')
+
+// Query the same managed Python environment used for pip installations.
+// Unsupported inputs remain unresolved instead of being treated as installed.
+const PIP_REQUIREMENT_CHECK = `
+import importlib.metadata as metadata
+import json
+import sys
+from pip._vendor.packaging.requirements import Requirement
+
+try:
+    requirement = Requirement(sys.argv[1])
+    if requirement.marker and not requirement.marker.evaluate():
+        sys.exit(0)
+    # A base distribution alone does not prove its extras are installed.
+    if requirement.extras:
+        sys.exit(1)
+    distribution = metadata.distribution(requirement.name)
+    if not requirement.specifier.contains(distribution.version, prereleases=True):
+        sys.exit(1)
+    if requirement.url:
+        direct = distribution.read_text('direct_url.json')
+        if not direct or json.loads(direct).get('url') != requirement.url:
+            sys.exit(1)
+    sys.exit(0)
+except Exception:
+    sys.exit(1)
+`
 
 
 //const Puppet = require("./puppeteer")
@@ -425,11 +454,26 @@ class Bin {
     this.installed.conda_builds = conda_builds
   }
   async refreshInstalled() {
+    // Refreshes update shared snapshots in several steps. Run them in request
+    // order so an older scan cannot overwrite a newer scan when both overlap.
+    const previousRefresh = this.refreshInstalledPending
+    let release
+    const pending = new Promise((resolve) => { release = resolve })
+    this.refreshInstalledPending = pending
+    try {
+      if (previousRefresh) await previousRefresh
+      return await this._refreshInstalled({})
+    } finally {
+      if (this.refreshInstalledPending === pending) this.refreshInstalledPending = null
+      release()
+    }
+  }
+  async _refreshInstalled(refreshCache) {
 
     /// A. installed packages detection
 
     this.installed_initialized = false
-    this.requirements_cache = {}
+    this.requirements_cache = refreshCache
     this.correct_conda = false
 
     //this.installed = {}
@@ -475,9 +519,12 @@ class Bin {
           console.log("[brew] cellar scan failed, falling back to brew list -1", err)
         }
 
-        if (!usedCellar) {
+        const brewExecutable = path.resolve(brew_path, "bin", "brew")
+        if (!usedCellar && await this.exists(brewExecutable)) {
           start = false
-          res = await this.exec({ message: `brew list -1`, conda: { skip: true } }, () => { })
+          // Do not let a missing managed executable fall back to system Homebrew.
+          const quotedBrew = `'${brewExecutable.replace(/'/g, "'\\''")}'`
+          res = await this.exec({ message: `${quotedBrew} list -1`, conda: { skip: true } }, () => { })
           lines = res.response.split(/[\r\n]+/).slice(0, -1)  // ignore last line since it's the prompt
           const parsed = lines
             .map((raw) => raw.trim())
@@ -579,7 +626,16 @@ class Bin {
           ondata({ html: `<b>${progress} Installing ${name}</b><br>${message}` }, "notify2")
           await this.exec({ message }, ondata)
         } else if (type === "pip") {
-          const message = (install ? install : `pip install ${name} ${args}`)
+          // Quote simple package specifiers so operators such as > are not
+          // interpreted by the shell. Preserve legacy strings containing flags,
+          // URLs, markers or other syntax that may represent several arguments.
+          const simpleRequirement = /^[a-z0-9][a-z0-9._-]*(?:\[[a-z0-9._-]+(?:,[a-z0-9._-]+)*\])?(?:(?:===|~=|==|!=|<=|>=|<|>)[a-z0-9.*_+-]+(?:,(?:===|~=|==|!=|<=|>=|<|>)[a-z0-9.*_+-]+)*)?$/i
+          const names = (Array.isArray(requirement.name) ? requirement.name : [requirement.name]).map((value) => {
+            const arg = String(value)
+            if (!simpleRequirement.test(arg)) return arg
+            return this.platform === "win32" ? `"${arg}"` : `'${arg}'`
+          })
+          const message = (install ? install : `pip install ${names.join(" ")} ${args}`)
           ondata({ html: `<b>${progress} Installing ${name}</b><br>${message}` }, "notify2")
           await this.exec({ message }, ondata)
         } else if (type === "brew") {
@@ -720,6 +776,17 @@ class Bin {
     return res
   }
   async install(req, ondata) {
+    // Count before awaiting so a recheck or fresh-install removal cannot begin
+    // while an installation is starting or waiting for existing maintenance.
+    this.activeInstallCount = (this.activeInstallCount || 0) + 1
+    try {
+      if (this.dependencyMaintenancePromise) await this.dependencyMaintenancePromise
+      return await this.#runInstall(req, ondata)
+    } finally {
+      this.activeInstallCount--
+    }
+  }
+  async #runInstall(req, ondata) {
     /*
       req.params := {
         client: {
@@ -744,7 +811,7 @@ class Bin {
       for(let requirement of requirements) {
         i++;
         // Retry at least 5 times until it succeeds
-        let installed = await this._installed(requirement.name, requirement.type)
+        let installed = await this.check_installed(requirement, requirement.dependencies)
         console.log(`## [${x}] Install Step 1: Check installed before installing`, requirement.name, installed)
         if (installed) {
           // skip
@@ -752,6 +819,7 @@ class Bin {
         } else {
           console.log("not installed. install.")
           await this.tryInstall(req.id, requirement, x, i, requirements.length, ondata)
+          await this.refreshInstalled()
         }
       }
 
@@ -762,7 +830,7 @@ class Bin {
 
       let install_success = true
       for(let requirement of requirements) {
-        let installed = await this._installed(requirement.name, requirement.type)
+        let installed = await this.check_installed(requirement, requirement.dependencies)
         console.log(`## [${x}] Install Step 2: Check installed after installing`, requirement.name, installed)
         if (installed) {
           console.log("already installed.")
@@ -828,11 +896,11 @@ class Bin {
       return installed
     }
   }
-  async _installed(name, type, dependencies) {
+  async _installed(name, type, dependencies = []) {
     if (type === "conda") {
       let conda_installed = this.installed.conda.has(name)
       let dependencies_installed = true
-      for(let d of dependencies) {
+      for(let d of dependencies || []) {
         if(!this.installed.conda.has(d)) {
           dependencies_installed = false
           break
@@ -840,7 +908,12 @@ class Bin {
       }
       return conda_installed && dependencies_installed
     } else if (type === "pip") {
-      return this.installed.pip && this.installed.pip.has(name)
+      const python = this.path("miniforge", this.platform === "win32" ? "python.exe" : "bin/python")
+      return await new Promise((resolve) => {
+        execFile(python, ["-I", "-c", PIP_REQUIREMENT_CHECK, String(name)], {
+          env: managedPythonEnv(), windowsHide: true, timeout: 15000,
+        }, (error) => resolve(!error))
+      })
     } else if (type === "brew") {
       return this.installed.brew.has(name)
     } else {
@@ -1051,6 +1124,9 @@ class Bin {
     }
     this.kernel.binCheckDepth++
     let requirements = this.requirements(config)
+    // A refresh replaces the cache. A check started before that refresh must
+    // not write its older result into the new snapshot.
+    const requirementsCache = this.requirements_cache
     let requirements_pending = !this.installed_initialized
     let install_required = true
     if (!requirements_pending) {
@@ -1060,7 +1136,7 @@ class Bin {
         let fingerprint = JSON.stringify(r)
         let installed
         const canUseCache = r.name !== "brew" || r.type
-        if (canUseCache && fingerprint in this.requirements_cache) {
+        if (canUseCache && fingerprint in requirementsCache) {
           let relevant = this.relevant(r)
           requirements[i].relevant = relevant
           if (relevant) {
@@ -1069,8 +1145,8 @@ class Bin {
               dependencies = config.bin.conda_requirements
               requirements[i].dependencies = dependencies
             }
-            installed = this.requirements_cache[fingerprint]
-            requirements[i].installed = this.requirements_cache[fingerprint]
+            installed = requirementsCache[fingerprint]
+            requirements[i].installed = requirementsCache[fingerprint]
           }
         } else {
           //let installed = await this.installed(r)
@@ -1087,8 +1163,8 @@ class Bin {
               requirements[i].dependencies = dependencies
             }
             installed = await this.check_installed(r, dependencies)
-            if (canUseCache) {
-              this.requirements_cache[fingerprint] = installed
+            if (canUseCache && this.requirements_cache === requirementsCache) {
+              requirementsCache[fingerprint] = installed
             }
             //if (installed) {
             //  // cache if true

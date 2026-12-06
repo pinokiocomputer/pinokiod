@@ -16504,13 +16504,24 @@ class Server {
           }
           res.json({ success: true })
         } else if (req.body.type === 'bin') {
-          let folderPath = this.kernel.path("bin")
-          const removalStartedAt = Date.now()
-          console.log(`[fresh install] removing bin: start ${folderPath}`)
-          await removePath(folderPath)
-          console.log(`[fresh install] removing bin: complete (${((Date.now() - removalStartedAt) / 1000).toFixed(1)}s)`)
-          await fs.promises.mkdir(folderPath, { recursive: true }).catch((e) => { })
-          res.json({ success: true })
+          const bin = this.kernel.bin
+          if (bin.activeInstallCount > 0 || bin.dependencyMaintenancePromise) {
+            return res.status(409).json({ error: "Dependencies are currently being updated or checked." })
+          }
+          let finishMaintenance
+          bin.dependencyMaintenancePromise = new Promise((resolve) => { finishMaintenance = resolve })
+          try {
+            let folderPath = this.kernel.path("bin")
+            const removalStartedAt = Date.now()
+            console.log(`[fresh install] removing bin: start ${folderPath}`)
+            await removePath(folderPath)
+            console.log(`[fresh install] removing bin: complete (${((Date.now() - removalStartedAt) / 1000).toFixed(1)}s)`)
+            await fs.promises.mkdir(folderPath, { recursive: true }).catch((e) => { })
+            res.json({ success: true })
+          } finally {
+            bin.dependencyMaintenancePromise = null
+            finishMaintenance()
+          }
         } else if (req.body.type === 'cache') {
           let folderPath = this.kernel.path("cache")
           await removePath(folderPath)
@@ -17207,6 +17218,23 @@ class Server {
     }))
     this.app.get("/pinokio/requirements_ready", ex((req, res) => {
       res.json(this.getStartupStatus())
+    }))
+    this.app.post("/dependencies/recheck", ex(async (req, res) => {
+      const bin = this.kernel.bin
+      if (bin.activeInstallCount > 0 || bin.dependencyMaintenancePromise) {
+        return res.status(409).json({ error: "Dependencies are currently being updated or checked." })
+      }
+      let finishMaintenance
+      bin.dependencyMaintenancePromise = new Promise((resolve) => { finishMaintenance = resolve })
+      try {
+        await bin.refreshInstalled()
+        res.json({ success: true })
+      } catch (error) {
+        res.status(500).json({ error: error.message || "Could not recheck dependencies." })
+      } finally {
+        bin.dependencyMaintenancePromise = null
+        finishMaintenance()
+      }
     }))
     this.app.get("/check_peer", ex((req, res) => {
       if (this.kernel.peer.active) {

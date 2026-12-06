@@ -2169,7 +2169,7 @@ class Api {
         console.log("E1112", e)
         this.ondata({
           kernel: true,
-          id: request.method,
+          id,
           type: "error",
           data: e.stack,
           rpc: request,
