@@ -452,7 +452,12 @@
                 <div>
                   <h2 class="task-section-title">Package Bundles</h2>
                   <p class="task-section-subcopy"><%= installedBundleCount %> ready, <%= bundleList.length - installedBundleCount %> need install.</p>
+                  <span class="task-inline-help" data-dependency-recheck-status role="status"></span>
                 </div>
+                <button class="task-link-button" type="button" data-dependency-recheck data-dependency-action>
+                  <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                  <span>Recheck Dependencies</span>
+                </button>
               </div>
 
               <% if (!bundleList.length) { %>
@@ -492,7 +497,7 @@
                         <% if (bundle.install_required) { %>
                           <a href="<%= bundle.setup %>" class="task-link-button">
                             <i class="fa-solid fa-download" aria-hidden="true"></i>
-                            <span>Install</span>
+                            <span>Review and install</span>
                           </a>
                         <% } else { %>
                           <form method="post" action="/pinokio/install?fresh=1">
@@ -875,5 +880,6 @@
       });
     });
   </script>
+  <script src="/dependency-recheck.js"></script>
 </body>
 </html>

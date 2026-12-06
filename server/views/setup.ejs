@@ -167,14 +167,14 @@
                   <form class="<%= install_required ? 'setup-install-form' : 'task-hidden' %>" id="install-form" method="post" action="/pinokio/install">
                     <input type="hidden" name="requirements" value="<%= JSON.stringify(requirementList) %>">
                     <input type="hidden" name="callback" value="<%= targetPath %>">
-                    <button class="task-button primary task-run-button setup-primary-button" type="submit">
+                    <button class="task-button primary task-run-button setup-primary-button" type="submit" data-dependency-action>
                       <i class="fa-solid fa-download" aria-hidden="true"></i>
-                      <span>Install</span>
+                      <span>Install required tools</span>
                     </button>
                   </form>
 
                   <p class="task-inline-help">
-                    <%= install_required ? 'This uses the same install flow as before.' : 'Pinokio can reopen the same destination without reinstalling anything.' %>
+                    <%= install_required ? 'Install or update the listed requirements in order.' : 'Pinokio can reopen the same destination without reinstalling anything.' %>
                   </p>
 
                   <div class="setup-secondary-actions">
@@ -183,6 +183,11 @@
                       <i class="fa-solid fa-trash" aria-hidden="true"></i>
                       <span>Try a fresh install</span>
                     </button>
+                    <button class="task-button" type="button" data-dependency-recheck data-dependency-action>
+                      <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                      <span>Recheck Dependencies</span>
+                    </button>
+                    <span class="task-inline-help" data-dependency-recheck-status role="status"></span>
                   </div>
                 </section>
               </div>
@@ -381,5 +386,6 @@
   })
   </script>
   <%- include('partials/app_common_scripts') %>
+  <script src="/dependency-recheck.js"></script>
 </body>
 </html>

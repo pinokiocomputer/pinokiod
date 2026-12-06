@@ -158,6 +158,26 @@ async function runServerMode() {
   })
   server.port = port
   await server.start({ debug: true })
+  let releaseRefresh
+  server.app.get('/__dependency-test/status', (req, res) => {
+    res.json({ refreshing: Boolean(releaseRefresh) })
+  })
+  server.app.post('/__dependency-test/:state', (req, res) => {
+    const bin = server.kernel.bin
+    if (req.params.state === 'release') {
+      if (releaseRefresh) releaseRefresh()
+      releaseRefresh = null
+      return res.json({ ok: true })
+    }
+    bin.activeInstallCount = req.params.state === 'installing' ? 1 : 0
+    bin.dependencyMaintenancePromise = req.params.state === 'rechecking' ? new Promise(() => {}) : null
+    bin.refreshInstalled = req.params.state === 'failure'
+      ? async () => { throw new Error('test refresh failure') }
+      : req.params.state === 'blocking'
+        ? async () => new Promise((resolve) => { releaseRefresh = resolve })
+        : async () => {}
+    res.json({ ok: true })
+  })
   process.stdout.write(`${readyPrefix}${JSON.stringify({ port, home, pid: process.pid })}\n`)
   setInterval(() => {}, 1000)
 }
@@ -307,6 +327,46 @@ async function assertBrowserResolves(baseUrl, remote, folder, file) {
   assert.equal(response.status, 302)
   assert.equal(response.headers.get('location'), `/pinokio/browser/${folder}/${file}`)
 }
+
+if (!serverMode) test('/dependencies/recheck refreshes state and handles concurrent operations and errors', async () => {
+  await withRouteServer(async ({ baseUrl }) => {
+    const control = (state) => fetch(`${baseUrl}/__dependency-test/${state}`, { method: 'POST' })
+    const recheck = () => fetchJson(baseUrl, '/dependencies/recheck', { method: 'POST' })
+    const removeBin = () => fetchJson(baseUrl, '/pinokio/delete', { method: 'POST', body: { type: 'bin' } })
+
+    await control('installing')
+    assert.equal((await recheck()).response.status, 409)
+    assert.equal((await removeBin()).response.status, 409)
+
+    await control('rechecking')
+    assert.equal((await recheck()).response.status, 409)
+    assert.equal((await removeBin()).response.status, 409)
+
+    await control('blocking')
+    const firstRecheck = recheck()
+    let refreshing = false
+    for (let attempt = 0; attempt < 50; attempt++) {
+      refreshing = (await fetchJson(baseUrl, '/__dependency-test/status')).json.refreshing
+      if (refreshing) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    assert.equal(refreshing, true, 'first refresh should have started')
+    assert.equal((await recheck()).response.status, 409)
+    assert.equal((await removeBin()).response.status, 409)
+    await control('release')
+    assert.equal((await firstRecheck).response.status, 200)
+
+    await control('failure')
+    const failed = await recheck()
+    assert.equal(failed.response.status, 500)
+    assert.equal(failed.json.error, 'test refresh failure')
+
+    await control('ready')
+    const result = await recheck()
+    assert.equal(result.response.status, 200, result.text)
+    assert.deepEqual(result.json, { success: true })
+  })
+})
 
 if (!serverMode) test('/info/api routes preserve top-level, nested, and missing remote behavior', async () => {
   await withRouteServer(async ({
